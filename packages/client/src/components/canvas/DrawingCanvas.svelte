@@ -136,7 +136,7 @@
     if (!onCursorMove) return;
 
     const now = performance.now();
-    if (force || cursor === null || now - lastCursorEmitMs >= 28) {
+    if (force || cursor === null || now - lastCursorEmitMs >= 16) {
       lastCursorEmitMs = now;
       onCursorMove(cursor);
     }
@@ -270,7 +270,7 @@
     if (pendingNetPoints.length > 0 && !flushTimer) {
       flushTimer = setTimeout(() => {
         flushPendingPoints();
-      }, 20);
+      }, 16);
     }
   }
 

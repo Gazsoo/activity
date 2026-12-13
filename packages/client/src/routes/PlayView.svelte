@@ -283,7 +283,12 @@
   }
 
   function handleCursorMove(cursor: CursorPacket | null) {
-    socket?.emit('canvas:cursor', cursor);
+    if (cursor === null) {
+      // Always deliver cursor-hide reliably
+      socket?.emit('canvas:cursor', null);
+    } else {
+      socket?.volatile.emit('canvas:cursor', cursor);
+    }
   }
 
   function handleCanvasClear() {

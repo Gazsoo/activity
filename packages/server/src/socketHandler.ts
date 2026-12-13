@@ -387,7 +387,11 @@ export class SocketGameBridge {
       const parsed = CursorUpdateSchema.safeParse(rawPayload);
       if (!parsed.success) return;
 
-      socket.to(ROOM_NAME).emit('canvas:cursor', parsed.data);
+      if (parsed.data === null) {
+        socket.to(ROOM_NAME).emit('canvas:cursor', null);
+      } else {
+        socket.to(ROOM_NAME).volatile.emit('canvas:cursor', parsed.data);
+      }
     });
 
     socket.on('canvas:clear', () => {
