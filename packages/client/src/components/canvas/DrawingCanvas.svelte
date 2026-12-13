@@ -343,15 +343,16 @@
   function resizeCanvas() {
     if (!canvasEl || !outerEl) return;
     const rect = outerEl.getBoundingClientRect();
-    const availW = Math.max(160, rect.width - 8);
-    const availH = Math.max(120, rect.height - 8);
-    const fitW = Math.floor(Math.min(availW, (availH * 4) / 3));
-    const fitH = Math.floor((fitW * 3) / 4);
+    const availW = Math.max(160, rect.width - 4);
+    const availH = Math.max(100, rect.height - 4);
+    // 16:10 matches Wacom/Huion drawing tablets, modern tablets/laptops, and fills 16:9 TVs cleanly
+    const fitW = Math.floor(Math.min(availW, (availH * 16) / 10));
+    const fitH = Math.floor((fitW * 10) / 16);
     stageStyle = `width: ${fitW}px; height: ${fitH}px;`;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const nextW = Math.max(320, Math.round(fitW * dpr));
-    const nextH = Math.max(240, Math.round(fitH * dpr));
+    const nextW = Math.max(400, Math.round(fitW * dpr));
+    const nextH = Math.max(250, Math.round(fitH * dpr));
     if (canvasEl.width !== nextW || canvasEl.height !== nextH) {
       canvasEl.width = nextW;
       canvasEl.height = nextH;
@@ -554,8 +555,8 @@
     align-items: center;
     justify-content: center;
     background: #0b1220;
-    border-radius: 16px;
-    padding: 4px;
+    border-radius: 14px;
+    padding: 2px;
   }
 
   .canvas-stage {

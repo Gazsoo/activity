@@ -81,14 +81,15 @@
   function resizeCanvas() {
     if (!strokeCanvasEl || !cursorCanvasEl || !outerEl) return;
     const rect = outerEl.getBoundingClientRect();
-    const availW = Math.max(200, rect.width);
+    const availW = Math.max(240, rect.width);
     const availH = Math.max(150, rect.height);
-    const fitW = Math.floor(Math.min(availW, (availH * 4) / 3));
-    const fitH = Math.floor((fitW * 3) / 4);
+    // 16:10 matches DrawingCanvas 1:1 so circles stay perfectly round on both tablet and TV
+    const fitW = Math.floor(Math.min(availW, (availH * 16) / 10));
+    const fitH = Math.floor((fitW * 10) / 16);
     stageStyle = `width: ${fitW}px; height: ${fitH}px;`;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const nextW = Math.max(400, Math.round(fitW * dpr));
+    const nextW = Math.max(480, Math.round(fitW * dpr));
     const nextH = Math.max(300, Math.round(fitH * dpr));
     if (strokeCanvasEl.width !== nextW || strokeCanvasEl.height !== nextH) {
       strokeCanvasEl.width = nextW;

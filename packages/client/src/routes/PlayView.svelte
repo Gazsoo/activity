@@ -69,6 +69,16 @@
   );
   const isPerformerDevice = $derived(isMyTurn || (isSinglePhone && isHost));
   const canControlTurn = $derived(isPerformerDevice || isHost);
+  const isDrawingScreenActive = $derived(
+    Boolean(
+      joined &&
+        gameState &&
+        (gameState.phase === 'ROUND_ACTIVE' || gameState.phase === 'ROUND_RESOLVE') &&
+        gameState.turn?.selectedMode === 'draw' &&
+        gameState.settings.drawingMedium === 'screen' &&
+        isPerformerDevice,
+    ),
+  );
 
   const activeTeam = $derived(
     gameState ? gameState.teams[gameState.activeTeamIndex] ?? null : null,
@@ -396,7 +406,7 @@
 
 <div class="play-shell">
   <!-- Compact Mobile Header -->
-  <header class="play-header">
+  <header class="play-header" class:compact-header={isDrawingScreenActive}>
     <div class="header-left">
       <span class="conn-dot" class:online={connected}></span>
       <strong>ACTIVITY</strong>
@@ -458,7 +468,7 @@
     <div class="error-banner">{errorBanner}</div>
   {/if}
 
-  <main class="play-main">
+  <main class="play-main" class:draw-fullbleed={isDrawingScreenActive}>
     {#if !joined}
       <!-- Join Form -->
       <section class="card join-card">
@@ -743,8 +753,28 @@
               <small>FELADVÁNY</small>
               <strong>{privateState.card?.word ?? '...'}</strong>
             </div>
-            <div class="mini-timer" class:urgent={remainingSec <= 10}>
-              {gameState.phase === 'ROUND_RESOLVE' ? '0s' : `${remainingSec}s`}
+
+            <div class="draw-top-right">
+              <div class="mini-timer" class:urgent={remainingSec <= 10}>
+                {gameState.phase === 'ROUND_RESOLVE' ? '0s' : `${remainingSec}s`}
+              </div>
+
+              {#if !showOpenRoundWinnerPicker}
+                <div class="judge-inline-desktop">
+                  <button type="button" class="btn-fail compact-judge inline-flex" onclick={onJudgeFail}>
+                    <AppIcon name="x-circle" size={18} />
+                    <span>Passz</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-success compact-judge inline-flex"
+                    onclick={onJudgeSuccess}
+                  >
+                    <AppIcon name="check" size={18} />
+                    <span>Kitalálták!</span>
+                  </button>
+                </div>
+              {/if}
             </div>
           </div>
 
@@ -779,7 +809,7 @@
               </div>
             </div>
           {:else}
-            <div class="judge-bar">
+            <div class="judge-bar judge-mobile-only">
               <button type="button" class="btn-fail inline-flex" onclick={onJudgeFail}>
                 <AppIcon name="x-circle" size={20} />
                 <span>Passz / Hiba</span>
@@ -1337,6 +1367,10 @@
     font-size: 0.9rem;
   }
 
+  .play-header.compact-header {
+    padding: 7px 14px;
+  }
+
   .play-main {
     flex: 1;
     width: 100%;
@@ -1346,6 +1380,14 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .play-main.draw-fullbleed {
+    max-width: none;
+    padding: 8px 10px;
+    gap: 8px;
+    height: calc(100dvh - 48px);
+    overflow: hidden;
   }
 
   .card {
@@ -1650,23 +1692,53 @@
     gap: 10px;
   }
 
-  /* Full-height Drawing Controller */
+  /* Full-height Full-bleed Drawing Controller */
   .draw-controller {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    height: calc(100dvh - 82px);
-    min-height: 440px;
+    gap: 8px;
+    flex: 1;
+    height: 100%;
+    min-height: 0;
   }
 
   .draw-top-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     background: #1e293b;
-    padding: 10px 14px;
-    border-radius: 14px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+
+  .draw-top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .judge-inline-desktop {
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .compact-judge {
+    padding: 9px 14px !important;
+    font-size: 0.92rem !important;
+    border-radius: 10px !important;
+  }
+
+  @media (min-width: 760px) {
+    .judge-inline-desktop {
+      display: inline-flex;
+    }
+
+    .judge-mobile-only {
+      display: none !important;
+    }
   }
 
   .draw-word-chip {
