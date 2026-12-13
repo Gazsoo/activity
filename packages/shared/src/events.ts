@@ -82,6 +82,14 @@ export const TransferHostSchema = z.object({
   playerId: z.string().min(1),
 });
 
+export const ClaimHostSchema = z.object({
+  roomCode: z.string().trim().max(12).optional(),
+});
+
+export const ReclaimSeatSchema = z.object({
+  playerId: z.string().min(1),
+});
+
 export const StrokeStartSchema = z.object({
   strokeId: z.string().min(1).max(64),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -126,13 +134,23 @@ export interface ActionAck<T = undefined> {
 export interface JoinAckData {
   playerId: string;
   sessionToken: string;
+  name?: string;
 }
 
 export interface ClientToServerEvents {
   'tv:join': (cb?: (ack: ActionAck) => void) => void;
+  'room:peek': (cb?: (ack: ActionAck) => void) => void;
   'player:join': (
     payload: z.infer<typeof JoinPlayerSchema>,
     cb?: (ack: ActionAck<JoinAckData>) => void,
+  ) => void;
+  'player:reclaimSeat': (
+    payload: z.infer<typeof ReclaimSeatSchema>,
+    cb?: (ack: ActionAck<JoinAckData>) => void,
+  ) => void;
+  'player:claimHost': (
+    payload: z.infer<typeof ClaimHostSchema>,
+    cb?: (ack: ActionAck) => void,
   ) => void;
   'player:switchTeam': (
     payload: z.infer<typeof SwitchTeamSchema>,

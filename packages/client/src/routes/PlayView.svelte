@@ -29,6 +29,8 @@
   let errorBanner = $state<string | null>(null);
   let showHostDrawer = $state(false);
   let showOpenRoundWinnerPicker = $state(false);
+  let showClaimHostModal = $state(false);
+  let claimRoomCodeInput = $state('');
 
   // Turn setup local selection
   let pickedMode = $state<ActivityMode>('draw');
@@ -41,6 +43,16 @@
   );
 
   const isHost = $derived(Boolean(me?.isHost));
+  const isHostOffline = $derived(
+    Boolean(
+      gameState &&
+        gameState.players.length > 0 &&
+        !gameState.players.some((p) => p.isHost && p.connected),
+    ),
+  );
+  const offlinePlayers = $derived(
+    gameState ? gameState.players.filter((p) => !p.connected) : [],
+  );
   const isMyTurn = $derived(
     Boolean(gameState?.turn && myPlayerId && gameState.turn.performerId === myPlayerId),
   );
@@ -101,6 +113,37 @@
         errorBanner = null;
       },
     );
+  }
+
+  function reclaimSeat(targetPlayerId: string) {
+    if (!socket) return;
+    socket.emit('player:reclaimSeat', { playerId: targetPlayerId }, (ack) => {
+      if (!ack.ok || !ack.data) {
+        showError(ack.error ?? 'Nem sikerült átvenni a helyet.');
+        return;
+      }
+      myPlayerId = ack.data.playerId;
+      localStorage.setItem(STORAGE_TOKEN_KEY, ack.data.sessionToken);
+      if (ack.data.name) {
+        localStorage.setItem(STORAGE_NAME_KEY, ack.data.name);
+        nameInput = ack.data.name;
+      }
+      joined = true;
+      errorBanner = null;
+    });
+  }
+
+  function claimHostNow(roomCode?: string) {
+    if (!socket) return;
+    socket.emit('player:claimHost', { roomCode }, (ack) => {
+      if (!ack.ok) {
+        showError(ack.error ?? 'Nem sikerült átvenni a Host szerepet.');
+        return;
+      }
+      showClaimHostModal = false;
+      claimRoomCodeInput = '';
+      errorBanner = null;
+    });
   }
 
   function switchTeam(teamId: string) {
@@ -210,6 +253,8 @@
       const name = localStorage.getItem(STORAGE_NAME_KEY);
       if (token && name) {
         joinGame(name, token);
+      } else {
+        socket?.emit('room:peek');
       }
     });
 
@@ -270,8 +315,12 @@
     }, 150);
 
     // If socket connected immediately with saved credentials
-    if (savedToken && savedName && socket.connected) {
-      joinGame(savedName, savedToken);
+    if (socket.connected) {
+      if (savedToken && savedName) {
+        joinGame(savedName, savedToken);
+      } else {
+        socket.emit('room:peek');
+      }
     }
   });
 
@@ -296,8 +345,32 @@
       <button type="button" class="host-btn" onclick={() => (showHostDrawer = true)}>
         ⚙️ Host
       </button>
+    {:else if joined && gameState}
+      <button
+        type="button"
+        class="claim-mini-btn"
+        title="Host átvétele"
+        onclick={() => {
+          if (isHostOffline) {
+            claimHostNow();
+          } else {
+            showClaimHostModal = true;
+          }
+        }}
+      >
+        👑 {isHostOffline ? 'Átvétel' : 'Host?'}
+      </button>
     {/if}
   </header>
+
+  {#if joined && !isHost && isHostOffline}
+    <div class="host-offline-banner">
+      <span>⚠️ A Host lecsatlakozott!</span>
+      <button type="button" class="btn-claim-inline" onclick={() => claimHostNow()}>
+        👑 Host átvétele
+      </button>
+    </div>
+  {/if}
 
   {#if errorBanner}
     <div class="error-banner">{errorBanner}</div>
@@ -327,6 +400,40 @@
           </button>
         </form>
       </section>
+
+      {#if offlinePlayers.length > 0 && gameState}
+        <section class="card reclaim-card">
+          <h3>🔄 Elveszett a munkameneted?</h3>
+          <p class="muted small">
+            Ha lemerült a telefonod vagy bezártad a böngészőt, egy kattintással visszaveheted a
+            korábbi helyed (csapatod és Host jogod is megmarad):
+          </p>
+          <div class="reclaim-list">
+            {#each offlinePlayers as player (player.id)}
+              {@const team = gameState.teams.find((t) => t.id === player.teamId)}
+              <div class="reclaim-row">
+                <div class="reclaim-info">
+                  <strong>{player.isHost ? '👑 ' : ''}{player.name}</strong>
+                  {#if team}
+                    <span class="reclaim-team">
+                      <span class="swatch" style="background: {team.color};"></span>
+                      {team.name}
+                    </span>
+                  {/if}
+                </div>
+                <button
+                  type="button"
+                  class="btn-reclaim"
+                  disabled={!connected}
+                  onclick={() => reclaimSeat(player.id)}
+                >
+                  Ez vagyok én
+                </button>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {/if}
     {:else if !gameState}
       <div class="card center">Szinkronizálás...</div>
     {:else if gameState.phase === 'LOBBY'}
@@ -926,6 +1033,48 @@
     {/if}
   </main>
 
+  {#if showClaimHostModal}
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Host átvétele">
+      <div class="modal-card">
+        <h3>👑 Host szerep átvétele</h3>
+        <p class="muted small">
+          A jelenlegi Host még aktívnak látszik. Add meg a TV-n látható 4 betűs szobakódot a
+          Host szerep átvételéhez:
+        </p>
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            claimHostNow(claimRoomCodeInput);
+          }}
+        >
+          <input
+            type="text"
+            class="code-input"
+            placeholder="Pl. ABCD"
+            maxlength="6"
+            bind:value={claimRoomCodeInput}
+            required
+          />
+          <div class="modal-actions">
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => {
+                showClaimHostModal = false;
+                claimRoomCodeInput = '';
+              }}
+            >
+              Mégse
+            </button>
+            <button type="submit" class="btn-primary" disabled={!claimRoomCodeInput.trim()}>
+              👑 Átvétel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {/if}
+
   {#if showHostDrawer && gameState && myPlayerId}
     <HostDrawer
       {gameState}
@@ -1009,6 +1158,134 @@
     border-radius: 999px;
     font-weight: 800;
     font-size: 0.86rem;
+  }
+
+  .claim-mini-btn {
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fde68a;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.82rem;
+  }
+
+  .host-offline-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: linear-gradient(90deg, #78350f, #92400e);
+    border-bottom: 2px solid #f59e0b;
+    color: #fef3c7;
+    font-weight: 800;
+    font-size: 0.9rem;
+  }
+
+  .btn-claim-inline {
+    border: none;
+    background: #f7d117;
+    color: #111827;
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-weight: 900;
+    font-size: 0.84rem;
+    flex-shrink: 0;
+  }
+
+  .reclaim-card {
+    border-color: rgba(247, 209, 23, 0.45);
+  }
+
+  .reclaim-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .reclaim-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .reclaim-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .reclaim-team {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: #94a3b8;
+  }
+
+  .btn-reclaim {
+    border: 1px solid #f7d117;
+    background: rgba(247, 209, 23, 0.16);
+    color: #fef08a;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-weight: 800;
+    font-size: 0.84rem;
+    flex-shrink: 0;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .modal-card {
+    background: #1e293b;
+    border: 2px solid #f7d117;
+    border-radius: 18px;
+    padding: 20px;
+    width: 100%;
+    max-width: 380px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .modal-card form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .code-input {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 2px solid #475569;
+    background: #0f172a;
+    color: #fef08a;
+    font-size: 1.35rem;
+    font-weight: 900;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
 
   .error-banner {

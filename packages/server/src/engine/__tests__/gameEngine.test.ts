@@ -288,4 +288,51 @@ describe('GameEngine', () => {
     });
     expect(stroke).toBeNull();
   });
+
+  it('allows claiming Host when offline, or with the TV roomCode when Host is online', () => {
+    const { engine, p1, p2 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    // While Host p1 is online, claiming without valid roomCode fails
+    expect(() => engine.claimHost(p2.playerId)).toThrow(/szobakód/i);
+    expect(() => engine.claimHost(p2.playerId, 'NOPE')).toThrow(/szobakód/i);
+
+    // Claiming with the exact TV roomCode (case-insensitive) succeeds even while Host is online
+    engine.claimHost(p2.playerId, 'test');
+    let players = engine.getPublicState().players;
+    expect(players.find((p) => p.id === p2.playerId)?.isHost).toBe(true);
+    expect(players.find((p) => p.id === p1.playerId)?.isHost).toBe(false);
+
+    // When Host p2 disconnects, p1 can take Host with zero code needed
+    engine.disconnectPlayer(p2.playerId);
+    engine.claimHost(p1.playerId);
+    players = engine.getPublicState().players;
+    expect(players.find((p) => p.id === p1.playerId)?.isHost).toBe(true);
+    expect(players.find((p) => p.id === p2.playerId)?.isHost).toBe(false);
+  });
+
+  it('reclaims an offline seat with a rotated sessionToken and rejects reclaiming online seats', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.startGame(p1.playerId);
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-4' });
+    const secretWord = engine.getPrivateStateForPlayer(p1.playerId).card!.word;
+
+    // Cannot reclaim while player is online
+    expect(() => engine.reclaimOfflineSeat(p1.playerId)).toThrow(/aktív/i);
+
+    // Host loses phone / localStorage -> disconnects
+    engine.disconnectPlayer(p1.playerId);
+    const reclaimed = engine.reclaimOfflineSeat(p1.playerId);
+    expect(reclaimed.playerId).toBe(p1.playerId);
+    expect(reclaimed.sessionToken).not.toBe(p1.sessionToken);
+    expect(engine.getPublicState().players.find((p) => p.id === p1.playerId)?.connected).toBe(true);
+    expect(engine.getPublicState().players.find((p) => p.id === p1.playerId)?.isHost).toBe(true);
+    expect(engine.getPrivateStateForPlayer(p1.playerId).card?.word).toBe(secretWord);
+
+    // Old lost token no longer maps to p1 (joining with it creates a distinct seat)
+    const staleJoin = engine.joinPlayer({ name: 'OldDevice', sessionToken: p1.sessionToken });
+    expect(staleJoin.playerId).not.toBe(p1.playerId);
+  });
 });

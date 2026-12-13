@@ -129,5 +129,35 @@ describe('Socket.IO & HTTP Integration', () => {
     await new Promise((r) => setTimeout(r, 40));
     expect(latestTvState!.teams[0].position).toBe(0);
     expect(latestTvState!.phase).toBe('ROUND_ACTIVE');
+
+    // Simulate Host permanently losing localStorage -> fresh phone peeks room & reclaims offline Host seat!
+    p1Reconnected.disconnect();
+    await new Promise((r) => setTimeout(r, 40));
+
+    const freshPhone = await connectClient();
+    const peekStateWait = waitForEvent<PublicGameState>(freshPhone, 'game:state');
+    await new Promise<void>((res) => freshPhone.emit('room:peek', () => res()));
+    const peeked = await peekStateWait;
+    expect(peeked.players.find((p) => p.id === p1Ack.playerId)?.connected).toBe(false);
+
+    const reclaimedPrivateWait = waitForEvent<PrivatePerformerState>(freshPhone, 'player:privateState');
+    const reclaimAck = await new Promise<{ ok: boolean; playerId?: string }>((res) =>
+      freshPhone.emit('player:reclaimSeat', { playerId: p1Ack.playerId }, (ack) =>
+        res({ ok: ack.ok, playerId: ack.data?.playerId }),
+      ),
+    );
+    expect(reclaimAck).toEqual({ ok: true, playerId: p1Ack.playerId });
+    const reclaimedPriv = await reclaimedPrivateWait;
+    expect(reclaimedPriv.card?.word).toBe(p1Private.card!.word);
+
+    // And when Host disconnects again, p2 can claim Host in 1 tap with no code
+    freshPhone.disconnect();
+    await new Promise((r) => setTimeout(r, 40));
+    const claimAck = await new Promise<boolean>((res) =>
+      p2.emit('player:claimHost', {}, (ack) => res(ack.ok)),
+    );
+    expect(claimAck).toBe(true);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(latestTvState!.players.find((p) => p.name === 'Kati')?.isHost).toBe(true);
   });
 });

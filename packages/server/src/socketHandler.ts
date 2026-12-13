@@ -1,10 +1,12 @@
 import type { Server, Socket } from 'socket.io';
 import {
   AddTeamSchema,
+  ClaimHostSchema,
   JoinPlayerSchema,
   JudgeRoundSchema,
   KickPlayerSchema,
   MovePlayerSchema,
+  ReclaimSeatSchema,
   RemoveTeamSchema,
   ResolveStealSchema,
   SelectTurnSetupSchema,
@@ -101,24 +103,50 @@ export class SocketGameBridge {
       });
     });
 
+    socket.on('room:peek', (cb) => {
+      safeRun(cb, () => {
+        socket.join(ROOM_NAME);
+        socket.emit('game:state', this.engine.getPublicState());
+        return undefined;
+      });
+    });
+
     socket.on('player:join', (rawPayload, cb) => {
       safeRun(cb, () => {
         const payload = JoinPlayerSchema.parse(rawPayload);
         socket.join(ROOM_NAME);
         const result = this.engine.joinPlayer(payload);
 
-        this.socketToPlayerId.set(socket.id, result.playerId);
-        let set = this.playerIdToSockets.get(result.playerId);
-        if (!set) {
-          set = new Set();
-          this.playerIdToSockets.set(result.playerId, set);
-        }
-        set.add(socket.id);
+        this.attachPlayerSocket(socket, result.playerId);
 
         socket.emit('game:state', this.engine.getPublicState());
         socket.emit('player:privateState', this.engine.getPrivateStateForPlayer(result.playerId));
         socket.emit('canvas:sync', this.engine.getStrokes());
         return result;
+      });
+    });
+
+    socket.on('player:reclaimSeat', (rawPayload, cb) => {
+      safeRun(cb, () => {
+        const { playerId } = ReclaimSeatSchema.parse(rawPayload);
+        socket.join(ROOM_NAME);
+        const result = this.engine.reclaimOfflineSeat(playerId);
+
+        this.attachPlayerSocket(socket, result.playerId);
+
+        socket.emit('game:state', this.engine.getPublicState());
+        socket.emit('player:privateState', this.engine.getPrivateStateForPlayer(result.playerId));
+        socket.emit('canvas:sync', this.engine.getStrokes());
+        return result;
+      });
+    });
+
+    socket.on('player:claimHost', (rawPayload, cb) => {
+      safeRun(cb, () => {
+        const playerId = requirePlayerId();
+        const { roomCode } = ClaimHostSchema.parse(rawPayload ?? {});
+        this.engine.claimHost(playerId, roomCode);
+        return undefined;
       });
     });
 
@@ -373,5 +401,24 @@ export class SocketGameBridge {
         }
       }
     });
+  }
+
+  private attachPlayerSocket(socket: TypedSocket, playerId: string): void {
+    const prevPlayerId = this.socketToPlayerId.get(socket.id);
+    if (prevPlayerId && prevPlayerId !== playerId) {
+      const prevSet = this.playerIdToSockets.get(prevPlayerId);
+      prevSet?.delete(socket.id);
+      if (prevSet && prevSet.size === 0) {
+        this.playerIdToSockets.delete(prevPlayerId);
+      }
+    }
+
+    this.socketToPlayerId.set(socket.id, playerId);
+    let set = this.playerIdToSockets.get(playerId);
+    if (!set) {
+      set = new Set();
+      this.playerIdToSockets.set(playerId, set);
+    }
+    set.add(socket.id);
   }
 }

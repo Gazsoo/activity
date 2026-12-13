@@ -257,6 +257,74 @@ export class GameEngine {
     this.emitState();
   }
 
+  /**
+   * Reclaims an offline player's exact seat (team, Host role, active performer word)
+   * from a new phone/browser after lost localStorage, rotating the sessionToken safely.
+   */
+  reclaimOfflineSeat(targetPlayerId: string): {
+    playerId: string;
+    sessionToken: string;
+    name: string;
+  } {
+    const target = this.players.get(targetPlayerId);
+    if (!target) {
+      throw new Error('A kiválasztott játékos nem található.');
+    }
+    if (target.connected) {
+      throw new Error('Ez a játékos jelenleg aktív (online), nem vehető át a helye.');
+    }
+
+    // Rotate session token so the lost device/token can no longer hijack the seat
+    this.tokenToPlayerId.delete(target.sessionToken);
+    const freshToken = crypto.randomBytes(16).toString('hex');
+    target.sessionToken = freshToken;
+    target.connected = true;
+    this.tokenToPlayerId.set(freshToken, target.id);
+
+    this.setToast(`🔄 ${target.name} visszacsatlakozott a helyére!`, 'info');
+    this.emitState();
+    this.emitPrivateState();
+    return {
+      playerId: target.id,
+      sessionToken: freshToken,
+      name: target.name,
+    };
+  }
+
+  /**
+   * Lets any connected player claim Host:
+   * - Free 1-tap takeover whenever no Host is currently connected.
+   * - Requires the 4-letter TV roomCode if the current Host is still online.
+   */
+  claimHost(playerId: string, roomCode?: string): void {
+    const claimant = this.players.get(playerId);
+    if (!claimant) {
+      throw new Error('Ismeretlen játékos.');
+    }
+    if (claimant.isHost) {
+      return;
+    }
+
+    const hasConnectedHost = Array.from(this.players.values()).some(
+      (p) => p.isHost && p.connected,
+    );
+
+    if (hasConnectedHost) {
+      const normalized = (roomCode ?? '').trim().toUpperCase();
+      if (!normalized || normalized !== this.roomCode) {
+        throw new Error(
+          'A jelenlegi Host még aktív — az átvételhez add meg a TV-n látható 4 betűs szobakódot!',
+        );
+      }
+    }
+
+    for (const p of this.players.values()) {
+      p.isHost = p.id === claimant.id;
+    }
+    this.setToast(`👑 ${claimant.name} átvette a Host szerepet!`, 'info');
+    this.emitState();
+  }
+
   switchTeam(playerId: string, teamId: string): void {
     if (this.phase !== 'LOBBY') {
       throw new Error('Csapatot csak a lobbiban lehet önállóan váltani (a Host bármikor áthelyezhet).');
