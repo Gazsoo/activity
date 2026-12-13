@@ -31,6 +31,8 @@
   let showOpenRoundWinnerPicker = $state(false);
   let showClaimHostModal = $state(false);
   let claimRoomCodeInput = $state('');
+  let claimModalError = $state<string | null>(null);
+  let claimingHost = $state(false);
 
   // Turn setup local selection
   let pickedMode = $state<ActivityMode>('draw');
@@ -134,14 +136,36 @@
   }
 
   function claimHostNow(roomCode?: string) {
-    if (!socket) return;
-    socket.emit('player:claimHost', { roomCode }, (ack) => {
-      if (!ack.ok) {
-        showError(ack.error ?? 'Nem sikerült átvenni a Host szerepet.');
+    if (!socket || claimingHost) return;
+    claimingHost = true;
+    claimModalError = null;
+    let settled = false;
+
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      claimingHost = false;
+      const msg =
+        'A szerver nem válaszolt a Host átvételére — ha frissült a kód, indítsd újra a szervert (npm start)!';
+      claimModalError = msg;
+      showError(msg);
+    }, 3500);
+
+    const payload = roomCode && roomCode.trim() ? { roomCode: roomCode.trim() } : {};
+    socket.emit('player:claimHost', payload, (ack) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      claimingHost = false;
+      if (!ack?.ok) {
+        const msg = ack?.error ?? 'Nem sikerült átvenni a Host szerepet.';
+        claimModalError = msg;
+        showError(msg);
         return;
       }
       showClaimHostModal = false;
       claimRoomCodeInput = '';
+      claimModalError = null;
       errorBanner = null;
     });
   }
@@ -350,7 +374,9 @@
         type="button"
         class="claim-mini-btn"
         title="Host átvétele"
+        disabled={claimingHost}
         onclick={() => {
+          claimModalError = null;
           if (isHostOffline) {
             claimHostNow();
           } else {
@@ -358,7 +384,7 @@
           }
         }}
       >
-        👑 {isHostOffline ? 'Átvétel' : 'Host?'}
+        👑 {claimingHost ? '...' : isHostOffline ? 'Átvétel' : 'Host?'}
       </button>
     {/if}
   </header>
@@ -366,8 +392,13 @@
   {#if joined && !isHost && isHostOffline}
     <div class="host-offline-banner">
       <span>⚠️ A Host lecsatlakozott!</span>
-      <button type="button" class="btn-claim-inline" onclick={() => claimHostNow()}>
-        👑 Host átvétele
+      <button
+        type="button"
+        class="btn-claim-inline"
+        disabled={claimingHost}
+        onclick={() => claimHostNow()}
+      >
+        {claimingHost ? 'Átvétel...' : '👑 Host átvétele'}
       </button>
     </div>
   {/if}
@@ -1037,24 +1068,35 @@
     <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Host átvétele">
       <div class="modal-card">
         <h3>👑 Host szerep átvétele</h3>
-        <p class="muted small">
-          A jelenlegi Host még aktívnak látszik. Add meg a TV-n látható 4 betűs szobakódot a
-          Host szerep átvételéhez:
-        </p>
+        {#if isHostOffline}
+          <p class="muted small">A Host jelenleg offline — kód nélkül átveheted a szerepet!</p>
+        {:else}
+          <p class="muted small">
+            A jelenlegi Host még aktívnak látszik. Add meg a TV-n látható 4 betűs szobakódot a
+            Host szerep átvételéhez:
+          </p>
+        {/if}
+
+        {#if claimModalError}
+          <div class="modal-error">{claimModalError}</div>
+        {/if}
+
         <form
           onsubmit={(e) => {
             e.preventDefault();
-            claimHostNow(claimRoomCodeInput);
+            claimHostNow(isHostOffline ? undefined : claimRoomCodeInput);
           }}
         >
-          <input
-            type="text"
-            class="code-input"
-            placeholder="Pl. ABCD"
-            maxlength="6"
-            bind:value={claimRoomCodeInput}
-            required
-          />
+          {#if !isHostOffline}
+            <input
+              type="text"
+              class="code-input"
+              placeholder="Pl. ABCD"
+              maxlength="6"
+              bind:value={claimRoomCodeInput}
+              required
+            />
+          {/if}
           <div class="modal-actions">
             <button
               type="button"
@@ -1062,12 +1104,17 @@
               onclick={() => {
                 showClaimHostModal = false;
                 claimRoomCodeInput = '';
+                claimModalError = null;
               }}
             >
               Mégse
             </button>
-            <button type="submit" class="btn-primary" disabled={!claimRoomCodeInput.trim()}>
-              👑 Átvétel
+            <button
+              type="submit"
+              class="btn-primary"
+              disabled={claimingHost || (!isHostOffline && !claimRoomCodeInput.trim())}
+            >
+              {claimingHost ? 'Folyamatban...' : '👑 Átvétel'}
             </button>
           </div>
         </form>
@@ -1286,6 +1333,16 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+  }
+
+  .modal-error {
+    background: #991b1b;
+    color: #fee2e2;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.35;
   }
 
   .error-banner {
