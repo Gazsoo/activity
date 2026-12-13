@@ -1,0 +1,218 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { createDefaultRegistry } from '../registry.js';
+import { GameEngine } from '../gameEngine.js';
+
+function createTestGame() {
+  const registry = createDefaultRegistry([]);
+  const sfxLog: string[] = [];
+  const engine = new GameEngine({
+    registry,
+    roomCode: 'TEST',
+    rng: () => 0.25,
+    hooks: {
+      onSfxCue: (cue) => sfxLog.push(cue),
+    },
+  });
+
+  const p1 = engine.joinPlayer({ name: 'Anna' }); // Host, team-red
+  const p2 = engine.joinPlayer({ name: 'Béla' }); // team-blue
+  return { engine, p1, p2, sfxLog };
+}
+
+describe('GameEngine', () => {
+  const enginesToCleanup: GameEngine[] = [];
+
+  afterEach(() => {
+    while (enginesToCleanup.length > 0) {
+      enginesToCleanup.pop()?.destroy();
+    }
+  });
+
+  it('runs a full turn lifecycle and advances pawn + rotates team', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.startGame(p1.playerId);
+    let state = engine.getPublicState();
+    expect(state.phase).toBe('TURN_SETUP');
+    expect(state.turn?.performerId).toBe(p1.playerId);
+
+    // Select 4-point draw turn
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-4' });
+    state = engine.getPublicState();
+    expect(state.phase).toBe('PRE_ROUND');
+    expect(engine.getPrivateStateForPlayer(p1.playerId).card?.word).toBeTruthy();
+
+    // Start round -> judge success
+    engine.startRound(p1.playerId);
+    expect(engine.getPublicState().phase).toBe('ROUND_ACTIVE');
+
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    state = engine.getPublicState();
+    expect(state.phase).toBe('SCORING');
+    expect(state.teams[0].position).toBe(4);
+    expect(state.teams[0].score).toBe(4);
+    expect(state.turn?.lastOutcome?.result).toBe('success');
+
+    // Advance to team-blue
+    engine.nextTurn(p1.playerId);
+    state = engine.getPublicState();
+    expect(state.phase).toBe('TURN_SETUP');
+    expect(state.activeTeamIndex).toBe(1);
+  });
+
+  it('supports Undo/Rollback cleanly after scoring and misunderstanding', () => {
+    const { engine, p1, sfxLog } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.startGame(p1.playerId);
+    engine.selectTurnSetup(p1.playerId, { mode: 'explain', optionId: 'classic-5' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    expect(engine.getPublicState().teams[0].position).toBe(5);
+
+    // Move to next turn, then realize a misunderstanding happened!
+    engine.nextTurn(p1.playerId);
+    expect(engine.getPublicState().activeTeamIndex).toBe(1);
+    expect(engine.getPublicState().undo.canUndo).toBe(true);
+
+    // Undo #1 -> back to SCORING of team 0
+    engine.undo(p1.playerId);
+    expect(engine.getPublicState().phase).toBe('SCORING');
+    expect(engine.getPublicState().activeTeamIndex).toBe(0);
+    expect(engine.getPublicState().teams[0].position).toBe(5);
+
+    // Undo #2 -> back before judgeRound (position restored to 0!)
+    engine.undo(p1.playerId);
+    expect(engine.getPublicState().phase).toBe('ROUND_ACTIVE');
+    expect(engine.getPublicState().teams[0].position).toBe(0);
+    expect(engine.getPublicState().teams[0].score).toBe(0);
+    expect(sfxLog).toContain('undo');
+
+    // Re-judge as fail instead
+    engine.judgeRound(p1.playerId, { result: 'fail' });
+    expect(engine.getPublicState().phase).toBe('SCORING');
+    expect(engine.getPublicState().teams[0].position).toBe(0);
+  });
+
+  it('applies mid-game rule injection, canvas constraints, bonus points, and round expiration', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.startGame(p1.playerId);
+
+    // Inject Vakrajz + Egy vonal for 1 round mid-game!
+    engine.toggleMidGameRule(p1.playerId, {
+      pluginId: 'blind-draw',
+      enabled: true,
+      remainingRounds: 1,
+    });
+    engine.toggleMidGameRule(p1.playerId, {
+      pluginId: 'single-stroke',
+      enabled: true,
+      remainingRounds: 1,
+    });
+
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-3' });
+    let state = engine.getPublicState();
+    expect(state.turn?.canvasConstraints.blindOnPhone).toBe(true);
+    expect(state.turn?.canvasConstraints.singleStroke).toBe(true);
+    expect(state.turn?.canvasConstraints.disableEraser).toBe(true);
+
+    engine.startRound(p1.playerId);
+
+    // First stroke succeeds, lifting pen locks canvas (Egy vonal!)
+    const s1 = engine.handleStrokeStart(p1.playerId, {
+      strokeId: 's1',
+      color: '#111827',
+      widthRatio: 0.015,
+      point: [0.1, 0.1],
+    });
+    expect(s1).not.toBeNull();
+    expect(engine.handleStrokeEnd(p1.playerId, 's1')).toBe(true);
+
+    // Second stroke is rejected by singleStroke constraint!
+    const s2 = engine.handleStrokeStart(p1.playerId, {
+      strokeId: 's2',
+      color: '#111827',
+      widthRatio: 0.015,
+      point: [0.2, 0.2],
+    });
+    expect(s2).toBeNull();
+
+    // Clear & Undo are also blocked by constraints
+    expect(engine.handleCanvasClear(p1.playerId)).toBe(false);
+    expect(engine.handleCanvasUndo(p1.playerId)).toBeNull();
+
+    // Surviving both handicaps gives 3 base + 2 bonus = 5 steps!
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    expect(engine.getPublicState().teams[0].position).toBe(5);
+
+    // Advancing turn expires the 1-round mid-game rules
+    engine.nextTurn(p1.playerId);
+    expect(engine.getPublicState().midGameRules).toHaveLength(0);
+  });
+
+  it('triggers Rablás (STEAL_PHASE) and Büntetőpont (-2) when active', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.updateSettings(p1.playerId, {
+      globalRuleIds: ['steal-round', 'fail-penalty'],
+    });
+    engine.startGame(p1.playerId);
+
+    // Move team 0 forward first so we can observe -2 penalty cleanly
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-5' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    expect(engine.getPublicState().teams[0].position).toBe(5);
+
+    engine.nextTurn(p1.playerId);
+    // Team 1 fails a 4-point round -> enters STEAL_PHASE
+    engine.selectTurnSetup(p1.playerId, { mode: 'explain', optionId: 'classic-4' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'fail' });
+    expect(engine.getPublicState().phase).toBe('STEAL_PHASE');
+
+    // Team 0 steals half points (ceil(4/2) = 2) -> 5 + 2 = 7
+    engine.resolveSteal(p1.playerId, { stealingTeamId: 'team-red' });
+    const state = engine.getPublicState();
+    expect(state.phase).toBe('SCORING');
+    expect(state.teams[0].position).toBe(7);
+    expect(state.teams[1].position).toBe(0); // Clamped at 0 even with -2 penalty
+    expect(state.turn?.lastOutcome?.result).toBe('stolen');
+  });
+
+  it('declares GAME_OVER when a team reaches the CÉL finish tile', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.updateSettings(p1.playerId, { boardLength: 16 });
+    engine.startGame(p1.playerId);
+
+    // Finish index is 15 -> 3 x 5-point turns wins
+    for (let round = 0; round < 3; round++) {
+      const state = engine.getPublicState();
+      const mode = state.turn!.allowedModes[0];
+      engine.selectTurnSetup(p1.playerId, { mode, optionId: 'classic-5' });
+      engine.startRound(p1.playerId);
+      engine.judgeRound(p1.playerId, { result: 'success' });
+
+      if (round < 2) {
+        engine.nextTurn(p1.playerId);
+        // Team 2 fails quickly to hand turn back
+        const t2Mode = engine.getPublicState().turn!.allowedModes[0];
+        engine.selectTurnSetup(p1.playerId, { mode: t2Mode, optionId: 'classic-3' });
+        engine.startRound(p1.playerId);
+        engine.judgeRound(p1.playerId, { result: 'fail' });
+        engine.nextTurn(p1.playerId);
+      }
+    }
+
+    const finalState = engine.getPublicState();
+    expect(finalState.phase).toBe('GAME_OVER');
+    expect(finalState.winnerTeamId).toBe('team-red');
+    expect(finalState.teams[0].position).toBe(15);
+  });
+});
