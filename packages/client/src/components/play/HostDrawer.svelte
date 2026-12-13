@@ -200,14 +200,16 @@
                   {/each}
                 </select>
                 {#if player.id !== myPlayerId}
-                  <button
-                    type="button"
-                    class="mini-btn"
-                    title="Host átadása"
-                    onclick={() => onTransferHost(player.id)}
-                  >
-                    👑
-                  </button>
+                  {#if !player.isVirtual}
+                    <button
+                      type="button"
+                      class="mini-btn"
+                      title="Host átadása"
+                      onclick={() => onTransferHost(player.id)}
+                    >
+                      👑
+                    </button>
+                  {/if}
                   <button
                     type="button"
                     class="mini-btn danger"

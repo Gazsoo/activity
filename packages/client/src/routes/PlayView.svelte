@@ -34,6 +34,11 @@
   let claimModalError = $state<string | null>(null);
   let claimingHost = $state(false);
 
+  // Single-phone pass-and-play UI state
+  let virtualPlayerInputs = $state<Record<string, string>>({});
+  let revealedCardKey = $state<string | null>(null);
+  let hideWordDuringRound = $state(false);
+
   // Turn setup local selection
   let pickedMode = $state<ActivityMode>('draw');
   let remainingMs = $state(0);
@@ -45,6 +50,7 @@
   );
 
   const isHost = $derived(Boolean(me?.isHost));
+  const isSinglePhone = $derived(gameState?.settings.controllerMode === 'single-phone');
   const isHostOffline = $derived(
     Boolean(
       gameState &&
@@ -53,12 +59,13 @@
     ),
   );
   const offlinePlayers = $derived(
-    gameState ? gameState.players.filter((p) => !p.connected) : [],
+    gameState ? gameState.players.filter((p) => !p.connected && !p.isVirtual) : [],
   );
   const isMyTurn = $derived(
     Boolean(gameState?.turn && myPlayerId && gameState.turn.performerId === myPlayerId),
   );
-  const canControlTurn = $derived(isMyTurn || isHost);
+  const isPerformerDevice = $derived(isMyTurn || (isSinglePhone && isHost));
+  const canControlTurn = $derived(isPerformerDevice || isHost);
 
   const activeTeam = $derived(
     gameState ? gameState.teams[gameState.activeTeamIndex] ?? null : null,
@@ -68,6 +75,20 @@
     gameState?.turn
       ? gameState.players.find((p) => p.id === gameState!.turn!.performerId) ?? null
       : null,
+  );
+
+  const performerDisplayName = $derived(
+    activePerformer?.name ?? (activeTeam ? `${activeTeam.name} előadója` : 'Előadó'),
+  );
+
+  const currentCardKey = $derived(
+    gameState?.turn && privateState.card
+      ? `${gameState.turn.turnNumber}:${privateState.card.id}`
+      : null,
+  );
+
+  const isPreRoundWordRevealed = $derived(
+    !isSinglePhone || (currentCardKey !== null && revealedCardKey === currentCardKey),
   );
 
   const activeRuleMetas = $derived.by(() => {
@@ -172,6 +193,18 @@
 
   function switchTeam(teamId: string) {
     socket?.emit('player:switchTeam', { teamId }, handleAck);
+  }
+
+  function addVirtualPlayer(teamId: string) {
+    const raw = (virtualPlayerInputs[teamId] ?? '').trim();
+    if (!raw || !socket) return;
+    socket.emit('host:addVirtualPlayer', { name: raw, teamId }, (ack) => {
+      if (!ack.ok) {
+        showError(ack.error ?? 'Nem sikerült hozzáadni a játékost.');
+        return;
+      }
+      virtualPlayerInputs = { ...virtualPlayerInputs, [teamId]: '' };
+    });
   }
 
   function updateSettings(patch: Parameters<ActivitySocket['emit']>[1]) {
@@ -302,6 +335,7 @@
       }
       if (state.phase !== 'ROUND_ACTIVE' && state.phase !== 'ROUND_RESOLVE') {
         showOpenRoundWinnerPicker = false;
+        hideWordDuringRound = false;
       }
     });
 
@@ -512,16 +546,60 @@
 
               <div class="team-members">
                 {#if team.playerIds.length === 0}
-                  <span class="muted small">Üres csapat</span>
+                  <span class="muted small">
+                    {isSinglePhone ? 'Név nélkül is játszható' : 'Üres csapat'}
+                  </span>
                 {:else}
                   {#each team.playerIds as pid (pid)}
                     {@const p = gameState.players.find((pl) => pl.id === pid)}
                     {#if p}
-                      <span class="member-pill">{p.isHost ? '👑 ' : ''}{p.name}</span>
+                      <span class="member-pill">
+                        {p.isHost ? '👑 ' : ''}{p.name}
+                        {#if isHost && p.isVirtual}
+                          <button
+                            type="button"
+                            class="pill-remove"
+                            aria-label="{p.name} törlése"
+                            onclick={() => socket?.emit('host:kickPlayer', { playerId: p.id }, handleAck)}
+                          >
+                            ✕
+                          </button>
+                        {/if}
+                      </span>
                     {/if}
                   {/each}
                 {/if}
               </div>
+
+              {#if isHost && isSinglePhone}
+                <form
+                  class="virtual-add-row"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    addVirtualPlayer(team.id);
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder="Játékos neve (opcionális)"
+                    maxlength="24"
+                    value={virtualPlayerInputs[team.id] ?? ''}
+                    oninput={(e) => {
+                      virtualPlayerInputs = {
+                        ...virtualPlayerInputs,
+                        [team.id]: e.currentTarget.value,
+                      };
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    class="mini-action"
+                    disabled={!(virtualPlayerInputs[team.id] ?? '').trim()}
+                  >
+                    + Név
+                  </button>
+                </form>
+              {/if}
             </div>
           {/each}
         </div>
@@ -531,6 +609,34 @@
       {#if isHost}
         <section class="card host-setup-card">
           <h2>👑 Játék beállítások</h2>
+
+          <div class="field">
+            <span>Telefonok száma (Vezérlés módja)</span>
+            <div class="seg-row">
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.controllerMode === 'multi-phone'}
+                onclick={() => updateSettings({ controllerMode: 'multi-phone' })}
+              >
+                📱 Több telefon
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.controllerMode === 'single-phone'}
+                onclick={() => updateSettings({ controllerMode: 'single-phone' })}
+              >
+                🤝 Egy telefon (Kézről kézre)
+              </button>
+            </div>
+            {#if isSinglePhone}
+              <small class="muted">
+                Csak ez az egy telefon kell! Minden körben add át a soron lévő előadónak — a
+                feladvány érintésre jelenik meg, hogy senki ne leshessen bele.
+              </small>
+            {/if}
+          </div>
 
           <label class="field">
             <span>Pontozási stratégia</span>
@@ -704,11 +810,22 @@
       <!-- Turn Setup -->
       <section class="card">
         <div class="turn-pill" style="background: {activeTeam?.color};">
-          {activeTeam?.name} • {activePerformer?.name}
+          {activeTeam?.name} • {performerDisplayName}
         </div>
 
         {#if canControlTurn}
-          <h2>{isMyTurn ? 'Te jössz!' : `Választás (${activePerformer?.name} helyett)`}</h2>
+          {#if isSinglePhone}
+            <div class="handoff-banner">
+              🤝 Add át a telefont: <strong>{activeTeam?.name}</strong> — {performerDisplayName}!
+            </div>
+          {/if}
+          <h2>
+            {isSinglePhone
+              ? `${performerDisplayName} következik!`
+              : isMyTurn
+                ? 'Te jössz!'
+                : `Választás (${performerDisplayName} helyett)`}
+          </h2>
 
           {#if gameState.turn.isBarrierChallenge}
             <div class="barrier-alert">
@@ -770,50 +887,68 @@
           {activeTeam?.name} • {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'draw']}
         </div>
 
-        {#if isMyTurn && privateState.card}
-          <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
-            <span class="secret-kicker">
-              {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : 'TITKOS FELADVÁNY • '}{privateState.card.category}
-            </span>
-            <div class="secret-word">{privateState.card.word}</div>
-            {#if privateState.card.forbiddenWords && privateState.card.forbiddenWords.length > 0}
-              <div class="forbidden-hint">
-                Ne mondd ki a szót vagy részeit!
+        {#if isPerformerDevice && privateState.card}
+          {#if !isPreRoundWordRevealed}
+            <div class="privacy-veil">
+              <div class="big-emoji">🤝</div>
+              <h3>Add át a telefont: {performerDisplayName}</h3>
+              <p class="muted small">
+                Csak az előadó nézze a képernyőt! Ha készen állsz, koppints a feladvány
+                megtekintéséhez.
+              </p>
+              <button
+                type="button"
+                class="btn-primary big"
+                onclick={() => (revealedCardKey = currentCardKey)}
+              >
+                👁️ Feladvány mutatása
+              </button>
+            </div>
+          {:else}
+            <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
+              <span class="secret-kicker">
+                {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : 'TITKOS FELADVÁNY • '}{privateState.card.category}
+              </span>
+              <div class="secret-word">{privateState.card.word}</div>
+              {#if privateState.card.forbiddenWords && privateState.card.forbiddenWords.length > 0}
+                <div class="forbidden-hint">
+                  Ne mondd ki a szót vagy részeit!
+                </div>
+              {/if}
+            </div>
+
+            {#if gameState.turn.isOpenRound}
+              <div class="alert-box">🔥 NYÍLT KÖR — minden csapat tippelhet egyszerre!</div>
+            {/if}
+
+            {#if activeRuleMetas.length > 0}
+              <div class="rules-box">
+                {#each activeRuleMetas as r (r.id)}
+                  <div class="rule-item">
+                    <strong>{r.icon} {r.nameHu}</strong>
+                    <span>{r.shortDescHu}</span>
+                  </div>
+                {/each}
               </div>
             {/if}
-          </div>
 
-          {#if gameState.turn.isOpenRound}
-            <div class="alert-box">🔥 NYÍLT KÖR — minden csapat tippelhet egyszerre!</div>
-          {/if}
-
-          {#if activeRuleMetas.length > 0}
-            <div class="rules-box">
-              {#each activeRuleMetas as r (r.id)}
-                <div class="rule-item">
-                  <strong>{r.icon} {r.nameHu}</strong>
-                  <span>{r.shortDescHu}</span>
-                </div>
-              {/each}
+            <div class="action-row">
+              <button
+                type="button"
+                class="btn-secondary"
+                onclick={() => socket?.emit('turn:redrawCard', handleAck)}
+              >
+                🔄 Másik kártya
+              </button>
+              <button
+                type="button"
+                class="btn-primary big"
+                onclick={() => socket?.emit('turn:startRound', handleAck)}
+              >
+                ▶️ INDÍTÁS ({gameState.turn.durationSec} mp)
+              </button>
             </div>
           {/if}
-
-          <div class="action-row">
-            <button
-              type="button"
-              class="btn-secondary"
-              onclick={() => socket?.emit('turn:redrawCard', handleAck)}
-            >
-              🔄 Másik kártya
-            </button>
-            <button
-              type="button"
-              class="btn-primary big"
-              onclick={() => socket?.emit('turn:startRound', handleAck)}
-            >
-              ▶️ INDÍTÁS ({gameState.turn.durationSec} mp)
-            </button>
-          </div>
         {:else if isHost}
           <div class="center wait-box">
             <p>
@@ -842,7 +977,7 @@
       </section>
     {:else if (gameState.phase === 'ROUND_ACTIVE' || gameState.phase === 'ROUND_RESOLVE') && gameState.turn}
       <!-- Active Round -->
-      {#if isMyTurn && gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'screen'}
+      {#if isPerformerDevice && gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'screen'}
         <section class="draw-controller">
           <div class="draw-top-bar">
             <div class="draw-word-chip">
@@ -905,22 +1040,39 @@
             </span>
           </div>
 
-          {#if gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard' && isMyTurn}
+          {#if gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard' && isPerformerDevice}
             <div class="whiteboard-note">
               🖊️ Használd a fizikai rajztáblát — a TV csak az időt mutatja!
             </div>
           {/if}
 
-          {#if isMyTurn && privateState.card}
-            <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
-              <span class="secret-kicker">
-                {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : ''}{privateState.card.category}
-              </span>
-              <div class="secret-word">{privateState.card.word}</div>
-            </div>
+          {#if isPerformerDevice && privateState.card}
+            {#if hideWordDuringRound}
+              <button
+                type="button"
+                class="secret-hidden-box"
+                onclick={() => (hideWordDuringRound = false)}
+              >
+                🙈 Feladvány elrejtve — koppints a megtekintéshez
+              </button>
+            {:else}
+              <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
+                <span class="secret-kicker">
+                  {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : ''}{privateState.card.category}
+                </span>
+                <div class="secret-word">{privateState.card.word}</div>
+                <button
+                  type="button"
+                  class="hide-word-btn"
+                  onclick={() => (hideWordDuringRound = true)}
+                >
+                  🙈 Szó elrejtése (asztalra tételhez)
+                </button>
+              </div>
+            {/if}
           {:else}
             <div class="center muted">
-              Host vezérlő nézet ({activePerformer?.name} előadása folyamatban)
+              Host vezérlő nézet ({performerDisplayName} előadása folyamatban)
             </div>
           {/if}
 
@@ -1538,6 +1690,82 @@
     background: #1e293b;
     font-size: 0.85rem;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pill-remove {
+    border: none;
+    background: rgba(239, 68, 68, 0.3);
+    color: #fecaca;
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    font-size: 0.7rem;
+    padding: 0;
+    line-height: 1;
+  }
+
+  .virtual-add-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .virtual-add-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #fff;
+    font-size: 0.86rem;
+  }
+
+  .handoff-banner {
+    background: linear-gradient(135deg, #1d4ed8, #0369a1);
+    border: 2px solid #7dd3fc;
+    color: #f0f9ff;
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 0.94rem;
+    text-align: center;
+  }
+
+  .privacy-veil {
+    background: #0f172a;
+    border: 2px dashed #f7d117;
+    border-radius: 16px;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+  }
+
+  .hide-word-btn {
+    margin-top: 12px;
+    border: 1px solid rgba(17, 24, 39, 0.2);
+    background: rgba(17, 24, 39, 0.08);
+    color: #374151;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .secret-hidden-box {
+    border: 2px dashed #475569;
+    background: #0f172a;
+    color: #cbd5e1;
+    padding: 24px 16px;
+    border-radius: 16px;
+    font-weight: 800;
+    font-size: 0.96rem;
+    width: 100%;
   }
 
   .field {

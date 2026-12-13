@@ -52,6 +52,10 @@
       : null,
   );
 
+  const performerDisplayName = $derived(
+    activePerformer?.name ?? (activeTeam ? `${activeTeam.name} előadója` : '—'),
+  );
+
   const activeRuleMetas = $derived.by(() => {
     if (!gameState) return [] as RulePluginMetadata[];
     const byId = new Map(gameState.catalog.rulePlugins.map((r) => [r.id, r]));
@@ -321,6 +325,14 @@
                   Pálya: <strong>{gameState.settings.boardLength} mező</strong>
                 </span>
                 <span>
+                  Vezérlés:
+                  <strong>
+                    {gameState.settings.controllerMode === 'single-phone'
+                      ? '🤝 Egy telefon (Kézről kézre)'
+                      : '📱 Több telefon'}
+                  </strong>
+                </span>
+                <span>
                   Rajzolás:
                   <strong>
                     {gameState.settings.drawingMedium === 'whiteboard'
@@ -345,7 +357,7 @@
                 {activeTeam?.name} következik!
               </div>
               <div class="turn-performer">
-                Előadó: <strong>{activePerformer?.name ?? '—'}</strong>
+                Előadó: <strong>{performerDisplayName}</strong>
               </div>
 
               {#if gameState.turn?.isBarrierChallenge}
@@ -433,7 +445,7 @@
               <div class="sidebar-meta">
                 <div class="mode-tag big" style="background: #5fb3d9;">✏️ RAJZOLÁS</div>
                 <div class="meta-team" style="color: {activeTeam?.color};">
-                  {activeTeam?.name} • {activePerformer?.name}
+                  {activeTeam?.name} • {performerDisplayName}
                 </div>
                 {#if gameState.turn.cardCategory}
                   <div class="meta-cat">Téma: {gameState.turn.cardCategory}</div>
@@ -520,7 +532,7 @@
               {/if}
 
               <div class="action-meta">
-                <strong>{activeTeam?.name}</strong> • {activePerformer?.name}
+                <strong>{activeTeam?.name}</strong> • {performerDisplayName}
                 {#if gameState.turn.cardCategory}
                   • Téma: <strong>{gameState.turn.cardCategory}</strong>
                 {/if}

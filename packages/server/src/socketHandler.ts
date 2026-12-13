@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import {
   AddTeamSchema,
+  AddVirtualPlayerSchema,
   ClaimHostSchema,
   JoinPlayerSchema,
   JudgeRoundSchema,
@@ -191,6 +192,15 @@ export class SocketGameBridge {
         const playerId = requirePlayerId();
         const { teamId } = RemoveTeamSchema.parse(rawPayload);
         this.engine.removeTeam(playerId, teamId);
+        return undefined;
+      });
+    });
+
+    socket.on('host:addVirtualPlayer', (rawPayload, cb) => {
+      safeRun(cb, () => {
+        const playerId = requirePlayerId();
+        const input = AddVirtualPlayerSchema.parse(rawPayload);
+        this.engine.addVirtualPlayer(playerId, input);
         return undefined;
       });
     });

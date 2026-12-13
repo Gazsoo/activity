@@ -33,12 +33,18 @@ export const RemoveTeamSchema = z.object({
   teamId: z.string().min(1).max(32),
 });
 
+export const AddVirtualPlayerSchema = z.object({
+  name: z.string().trim().min(1).max(24),
+  teamId: z.string().min(1).max(32),
+});
+
 export const UpdateSettingsSchema = z.object({
   scoringStrategyId: z.string().min(1).optional(),
   boardStrategyId: z.string().min(1).optional(),
   boardLength: z.number().int().min(16).max(72).optional(),
   boardThemeId: z.string().min(1).optional(),
   drawingMedium: z.enum(['screen', 'whiteboard']).optional(),
+  controllerMode: z.enum(['multi-phone', 'single-phone']).optional(),
   enabledWordPackIds: z.array(z.string().min(1)).min(1).optional(),
   globalRuleIds: z.array(z.string().min(1)).optional(),
   randomRuleFrequency: z.enum(['off', 'special-only', 'every-round']).optional(),
@@ -170,6 +176,10 @@ export interface ClientToServerEvents {
   ) => void;
   'host:removeTeam': (
     payload: z.infer<typeof RemoveTeamSchema>,
+    cb?: (ack: ActionAck) => void,
+  ) => void;
+  'host:addVirtualPlayer': (
+    payload: z.infer<typeof AddVirtualPlayerSchema>,
     cb?: (ack: ActionAck) => void,
   ) => void;
   'host:startGame': (cb?: (ack: ActionAck) => void) => void;

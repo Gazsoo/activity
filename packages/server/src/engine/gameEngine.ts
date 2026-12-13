@@ -130,6 +130,7 @@ export class GameEngine {
       boardLength: 42,
       boardThemeId: 'classic-professional',
       drawingMedium: 'screen',
+      controllerMode: 'multi-phone',
       enabledWordPackIds: defaultPacks,
       globalRuleIds: [],
       randomRuleFrequency: 'special-only',
@@ -183,9 +184,14 @@ export class GameEngine {
   }
 
   getPrivateStateForPlayer(playerId: string): PrivatePerformerState {
-    const isPerformer = this.turn !== null && this.turn.performerId === playerId;
+    const player = this.players.get(playerId);
+    const isDesignatedViewer =
+      this.turn !== null &&
+      (this.settings.controllerMode === 'single-phone'
+        ? Boolean(player?.isHost)
+        : this.turn.performerId === playerId);
     const canViewCard =
-      isPerformer &&
+      isDesignatedViewer &&
       (this.phase === 'PRE_ROUND' ||
         this.phase === 'ROUND_ACTIVE' ||
         this.phase === 'ROUND_RESOLVE');
@@ -267,7 +273,7 @@ export class GameEngine {
     name: string;
   } {
     const target = this.players.get(targetPlayerId);
-    if (!target) {
+    if (!target || target.isVirtual) {
       throw new Error('A kiválasztott játékos nem található.');
     }
     if (target.connected) {
@@ -323,6 +329,7 @@ export class GameEngine {
     }
     this.setToast(`👑 ${claimant.name} átvette a Host szerepet!`, 'info');
     this.emitState();
+    this.emitPrivateState();
   }
 
   switchTeam(playerId: string, teamId: string): void {
@@ -364,17 +371,46 @@ export class GameEngine {
     this.emitPrivateState();
   }
 
+  addVirtualPlayer(hostId: string, input: { name: string; teamId: string }): string {
+    this.assertHost(hostId);
+    const team = this.teams.find((t) => t.id === input.teamId);
+    if (!team) {
+      throw new Error('A kiválasztott csapat nem található.');
+    }
+    const cleanName = input.name.trim();
+    if (!cleanName) {
+      throw new Error('Adj meg egy játékosnevet.');
+    }
+
+    const playerId = `v-${crypto.randomBytes(5).toString('hex')}`;
+    const player: InternalPlayer = {
+      id: playerId,
+      name: cleanName,
+      teamId: team.id,
+      isHost: false,
+      connected: true,
+      isVirtual: true,
+      sessionToken: `virtual-${playerId}`,
+    };
+
+    this.players.set(playerId, player);
+    team.playerIds.push(playerId);
+    this.emitState();
+    return playerId;
+  }
+
   transferHost(hostId: string, targetPlayerId: string): void {
     this.assertHost(hostId);
     const target = this.players.get(targetPlayerId);
-    if (!target) {
-      throw new Error('A kiválasztott játékos nem található.');
+    if (!target || target.isVirtual) {
+      throw new Error('A kiválasztott játékos nem található vagy virtuális játékos.');
     }
     for (const p of this.players.values()) {
       p.isHost = p.id === targetPlayerId;
     }
     this.setToast(`${target.name} lett az új játékmester (Host).`, 'info');
     this.emitState();
+    this.emitPrivateState();
   }
 
   addTeam(hostId: string, customName?: string): void {
@@ -465,6 +501,9 @@ export class GameEngine {
     }
     if (patch.drawingMedium !== undefined) {
       this.settings.drawingMedium = patch.drawingMedium;
+    }
+    if (patch.controllerMode !== undefined) {
+      this.settings.controllerMode = patch.controllerMode;
     }
     if (patch.enabledWordPackIds !== undefined) {
       const validIds = patch.enabledWordPackIds.filter((id) => this.registry.getWordProvider(id));
@@ -573,18 +612,30 @@ export class GameEngine {
       throw new Error('A játék már folyamatban van.');
     }
 
-    const activeTeams = this.teams.filter((t) => t.playerIds.length > 0);
-    if (activeTeams.length < 2) {
-      throw new Error('Legalább 2 csapatban kell játékosnak lennie az indításhoz.');
-    }
+    if (this.settings.controllerMode === 'single-phone') {
+      if (this.teams.length < 2) {
+        throw new Error('Legalább 2 csapat szükséges az indításhoz.');
+      }
+      this.teams = this.teams.map((t) => ({
+        ...t,
+        position: 0,
+        score: 0,
+        nextPerformerIndex: 0,
+      }));
+    } else {
+      const activeTeams = this.teams.filter((t) => t.playerIds.length > 0);
+      if (activeTeams.length < 2) {
+        throw new Error('Legalább 2 csapatban kell játékosnak lennie az indításhoz.');
+      }
 
-    // Keep only populated teams for play if more than 2 exist and some are empty
-    this.teams = activeTeams.map((t) => ({
-      ...t,
-      position: 0,
-      score: 0,
-      nextPerformerIndex: 0,
-    }));
+      // Keep only populated teams for play if more than 2 exist and some are empty
+      this.teams = activeTeams.map((t) => ({
+        ...t,
+        position: 0,
+        score: 0,
+        nextPerformerIndex: 0,
+      }));
+    }
 
     this.clearRoundTimer();
     this.rebuildBoardTiles();
@@ -1387,12 +1438,13 @@ export class GameEngine {
   }
 
   private ensureHostAssigned(): void {
-    const hasConnectedHost = Array.from(this.players.values()).some((p) => p.isHost && p.connected);
+    const realPlayers = Array.from(this.players.values()).filter((p) => !p.isVirtual);
+    const hasConnectedHost = realPlayers.some((p) => p.isHost && p.connected);
     if (hasConnectedHost) return;
-    const anyHost = Array.from(this.players.values()).some((p) => p.isHost);
+    const anyHost = realPlayers.some((p) => p.isHost);
     if (anyHost) return;
 
-    const first = Array.from(this.players.values())[0];
+    const first = realPlayers[0];
     if (first) {
       first.isHost = true;
     }
@@ -1428,6 +1480,9 @@ export class GameEngine {
     }
     const actor = this.players.get(actorId);
     if (!actor) return false;
+    if (this.settings.controllerMode === 'single-phone' && actor.isHost) {
+      return true;
+    }
     if (this.turn.performerId === actorId) return true;
 
     // Host fallback if active performer disconnected
@@ -1445,10 +1500,13 @@ export class GameEngine {
   }
 
   private emitPrivateState(): void {
-    const performerId = this.turn?.performerId ?? null;
-    const privateState: PrivatePerformerState = performerId
-      ? this.getPrivateStateForPlayer(performerId)
+    const recipientId =
+      this.settings.controllerMode === 'single-phone'
+        ? Array.from(this.players.values()).find((p) => p.isHost && !p.isVirtual)?.id ?? null
+        : this.turn?.performerId ?? null;
+    const privateState: PrivatePerformerState = recipientId
+      ? this.getPrivateStateForPlayer(recipientId)
       : { turnNumber: 0, card: null };
-    this.hooks.onPrivateStateChange?.(performerId, privateState);
+    this.hooks.onPrivateStateChange?.(recipientId, privateState);
   }
 }

@@ -335,4 +335,50 @@ describe('GameEngine', () => {
     const staleJoin = engine.joinPlayer({ name: 'OldDevice', sessionToken: p1.sessionToken });
     expect(staleJoin.playerId).not.toBe(p1.playerId);
   });
+
+  it('supports single-phone pass-and-play mode with 1 connected phone, optional virtual players, and shared drawing', () => {
+    const registry = createDefaultRegistry([]);
+    const engine = new GameEngine({
+      registry,
+      roomCode: 'PASS',
+      rng: () => 0.25,
+    });
+    enginesToCleanup.push(engine);
+
+    // Only ONE physical phone connects!
+    const host = engine.joinPlayer({ name: 'Közös Telefon' });
+    engine.updateSettings(host.playerId, { controllerMode: 'single-phone' });
+
+    // Optional virtual player on Team Blue (while Team Red has host, and Team Blue gets a virtual name)
+    const vBlueId = engine.addVirtualPlayer(host.playerId, { name: 'Dóra', teamId: 'team-blue' });
+    expect(engine.getPublicState().players.find((p) => p.id === vBlueId)?.isVirtual).toBe(true);
+
+    // Cannot transfer Host to a virtual player
+    expect(() => engine.transferHost(host.playerId, vBlueId)).toThrow(/virtuális/i);
+
+    // Starts cleanly with 1 phone
+    engine.startGame(host.playerId);
+    expect(engine.getPublicState().phase).toBe('TURN_SETUP');
+
+    // Team Red turn -> advance to Team Blue (Dóra's turn!)
+    engine.selectTurnSetup(host.playerId, { mode: 'explain', optionId: 'classic-3' });
+    engine.startRound(host.playerId);
+    engine.judgeRound(host.playerId, { result: 'success' });
+    engine.nextTurn(host.playerId);
+
+    // Now it's Team Blue (Dóra's) turn, yet the single shared Host phone receives the secret word AND can draw!
+    expect(engine.getPublicState().activeTeamIndex).toBe(1);
+    expect(engine.getPublicState().turn?.performerId).toBe(vBlueId);
+    engine.selectTurnSetup(host.playerId, { mode: 'draw', optionId: 'classic-4' });
+    expect(engine.getPrivateStateForPlayer(host.playerId).card?.word).toBeTruthy();
+
+    engine.startRound(host.playerId);
+    const stroke = engine.handleStrokeStart(host.playerId, {
+      strokeId: 'shared-1',
+      color: '#111827',
+      widthRatio: 0.02,
+      point: [0.4, 0.4],
+    });
+    expect(stroke).not.toBeNull();
+  });
 });

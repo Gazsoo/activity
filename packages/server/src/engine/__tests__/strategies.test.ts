@@ -13,6 +13,7 @@ function mockSettings(overrides: Partial<GameSettings> = {}): GameSettings {
     boardLength: 42,
     boardThemeId: 'classic-professional',
     drawingMedium: 'screen',
+    controllerMode: 'multi-phone',
     enabledWordPackIds: ['absurd-combo'],
     globalRuleIds: [],
     randomRuleFrequency: 'special-only',

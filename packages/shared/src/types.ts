@@ -2,6 +2,8 @@ export type ActivityMode = 'draw' | 'explain' | 'mime';
 
 export type DrawingMedium = 'screen' | 'whiteboard';
 
+export type ControllerMode = 'multi-phone' | 'single-phone';
+
 export type GamePhase =
   | 'LOBBY'
   | 'TURN_SETUP'
@@ -129,6 +131,7 @@ export interface Player {
   teamId: string | null;
   isHost: boolean;
   connected: boolean;
+  isVirtual?: boolean;
 }
 
 export interface GameSettings {
@@ -137,6 +140,7 @@ export interface GameSettings {
   boardLength: number;
   boardThemeId: BoardThemeId;
   drawingMedium: DrawingMedium;
+  controllerMode: ControllerMode;
   enabledWordPackIds: string[];
   globalRuleIds: string[];
   randomRuleFrequency: RandomRuleFrequency;
