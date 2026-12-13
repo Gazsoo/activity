@@ -14,6 +14,7 @@
   import DeviceMobile from 'phosphor-svelte/lib/DeviceMobile';
   import Devices from 'phosphor-svelte/lib/Devices';
   import DiceFive from 'phosphor-svelte/lib/DiceFive';
+  import Eraser from 'phosphor-svelte/lib/Eraser';
   import Eye from 'phosphor-svelte/lib/Eye';
   import EyeSlash from 'phosphor-svelte/lib/EyeSlash';
   import Fire from 'phosphor-svelte/lib/Fire';
@@ -68,6 +69,7 @@
   const ICONS: Record<string, Component<Record<string, unknown>>> = {
     'eye-slash': EyeSlash,
     eye: Eye,
+    eraser: Eraser,
     wind: Wind,
     'scribble-loop': ScribbleLoop,
     chats: ChatsCircle,

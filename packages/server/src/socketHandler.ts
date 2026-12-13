@@ -3,6 +3,7 @@ import {
   AddTeamSchema,
   AddVirtualPlayerSchema,
   ClaimHostSchema,
+  CursorUpdateSchema,
   JoinPlayerSchema,
   JudgeRoundSchema,
   KickPlayerSchema,
@@ -378,6 +379,15 @@ export class SocketGameBridge {
       if (this.engine.handleStrokeEnd(playerId, parsed.data.strokeId)) {
         socket.to(ROOM_NAME).emit('canvas:strokeEnd', { strokeId: parsed.data.strokeId });
       }
+    });
+
+    socket.on('canvas:cursor', (rawPayload) => {
+      const playerId = this.socketToPlayerId.get(socket.id);
+      if (!playerId || !this.engine.canActorDraw(playerId)) return;
+      const parsed = CursorUpdateSchema.safeParse(rawPayload);
+      if (!parsed.success) return;
+
+      socket.to(ROOM_NAME).emit('canvas:cursor', parsed.data);
     });
 
     socket.on('canvas:clear', () => {

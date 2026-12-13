@@ -197,18 +197,28 @@ export interface PrivatePerformerState {
   card: WordCard | null;
 }
 
+export type CanvasPoint = [number, number] | [number, number, number];
+
 export interface StrokePacket {
   strokeId: string;
   color: string;
   widthRatio: number;
-  points: Array<[number, number]>;
+  points: CanvasPoint[];
   createdAt: number;
 }
 
 export interface StrokePointDelta {
   strokeId: string;
-  points: Array<[number, number]>;
+  points: CanvasPoint[];
   timestamp: number;
+}
+
+export interface CursorPacket {
+  x: number;
+  y: number;
+  color: string;
+  widthRatio: number;
+  drawing: boolean;
 }
 
 export interface UndoInfo {

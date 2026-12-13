@@ -3,6 +3,7 @@
   import {
     DEFAULT_CANVAS_CONSTRAINTS,
     MODE_LABELS_HU,
+    type CursorPacket,
     type NetworkInfoResponse,
     type PublicGameState,
     type RulePluginMetadata,
@@ -17,6 +18,8 @@
   let socket: ActivitySocket | null = null;
   let gameState = $state<PublicGameState | null>(null);
   let strokes = $state<StrokePacket[]>([]);
+  let liveCursor = $state<CursorPacket | null>(null);
+  let cursorIdleTimer: ReturnType<typeof setTimeout> | null = null;
   let networkInfo = $state<NetworkInfoResponse | null>(null);
   let qrSvg = $state<string>('');
   let connected = $state(false);
@@ -154,10 +157,23 @@
       } else if (state.turn) {
         remainingMs = state.turn.durationSec * 1000;
       }
+      if (state.phase !== 'ROUND_ACTIVE') {
+        liveCursor = null;
+      }
     });
 
     socket.on('canvas:sync', (allStrokes) => {
       strokes = allStrokes;
+    });
+
+    socket.on('canvas:cursor', (cursor) => {
+      liveCursor = cursor;
+      if (cursorIdleTimer) clearTimeout(cursorIdleTimer);
+      if (cursor) {
+        cursorIdleTimer = setTimeout(() => {
+          liveCursor = null;
+        }, 2500);
+      }
     });
 
     socket.on('canvas:strokeStart', (stroke) => {
@@ -208,6 +224,7 @@
 
   onDestroy(() => {
     if (timerInterval) clearInterval(timerInterval);
+    if (cursorIdleTimer) clearTimeout(cursorIdleTimer);
     socket?.disconnect();
   });
 </script>
@@ -522,6 +539,7 @@
             <div class="draw-stage-canvas">
               <MirroredCanvas
                 {strokes}
+                cursor={liveCursor}
                 constraints={gameState.turn.canvasConstraints ?? DEFAULT_CANVAS_CONSTRAINTS}
               />
             </div>

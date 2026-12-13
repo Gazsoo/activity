@@ -5,6 +5,7 @@ import {
   type ActivityMode,
   type BoardTile,
   type CanvasConstraints,
+  type CanvasPoint,
   type Difficulty,
   type GamePhase,
   type GameSettings,
@@ -1028,9 +1029,13 @@ export class GameEngine {
   // Real-Time Drawing Canvas Handling
   // ---------------------------------------------------------------------------
 
+  canActorDraw(actorId: string): boolean {
+    return this.canDraw(actorId);
+  }
+
   handleStrokeStart(
     actorId: string,
-    payload: { strokeId: string; color: string; widthRatio: number; point: [number, number] },
+    payload: { strokeId: string; color: string; widthRatio: number; point: CanvasPoint },
   ): StrokePacket | null {
     if (!this.canDraw(actorId) || !this.turn) return null;
 
@@ -1055,7 +1060,7 @@ export class GameEngine {
 
   handleStrokePoints(
     actorId: string,
-    payload: { strokeId: string; points: Array<[number, number]> },
+    payload: { strokeId: string; points: CanvasPoint[] },
   ): StrokePointDelta | null {
     if (!this.canDraw(actorId)) return null;
     const stroke = this.strokes.find((s) => s.strokeId === payload.strokeId);

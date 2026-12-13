@@ -5,6 +5,8 @@
     MODE_LABELS_HU,
     type ActionAck,
     type ActivityMode,
+    type CanvasPoint,
+    type CursorPacket,
     type PrivatePerformerState,
     type PublicGameState,
     type RulePluginMetadata,
@@ -256,7 +258,7 @@
     strokeId: string;
     color: string;
     widthRatio: number;
-    point: [number, number];
+    point: CanvasPoint;
   }) {
     const packet: StrokePacket = {
       strokeId: payload.strokeId,
@@ -269,7 +271,7 @@
     socket?.emit('canvas:strokeStart', payload);
   }
 
-  function handleStrokePoints(payload: { strokeId: string; points: Array<[number, number]> }) {
+  function handleStrokePoints(payload: { strokeId: string; points: CanvasPoint[] }) {
     strokes = strokes.map((s) =>
       s.strokeId === payload.strokeId ? { ...s, points: [...s.points, ...payload.points] } : s,
     );
@@ -278,6 +280,10 @@
 
   function handleStrokeEnd(strokeId: string) {
     socket?.emit('canvas:strokeEnd', { strokeId });
+  }
+
+  function handleCursorMove(cursor: CursorPacket | null) {
+    socket?.emit('canvas:cursor', cursor);
   }
 
   function handleCanvasClear() {
@@ -745,6 +751,7 @@
               onStrokeStart={handleStrokeStart}
               onStrokePoints={handleStrokePoints}
               onStrokeEnd={handleStrokeEnd}
+              onCursorMove={handleCursorMove}
               onClear={handleCanvasClear}
               onUndo={handleCanvasUndo}
             />

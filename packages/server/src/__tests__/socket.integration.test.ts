@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { io as ioClient, type Socket } from 'socket.io-client';
 import type {
   ClientToServerEvents,
+  CursorPacket,
   PrivatePerformerState,
   PublicGameState,
   ServerToClientEvents,
@@ -90,17 +91,29 @@ describe('Socket.IO & HTTP Integration', () => {
     expect(p2Private.card).toBeNull();
     expect(JSON.stringify(latestTvState)).not.toContain(p1Private.card!.word);
 
-    // Start round & stream a stroke from p1 -> arrives on TV
+    // Start round & stream a stylus pressure stroke + live hover cursor from p1 -> arrives on TV
     await new Promise<void>((res) => p1.emit('turn:startRound', () => res()));
+    const cursorWait = waitForEvent<CursorPacket | null>(tv, 'canvas:cursor');
+    p1.emit('canvas:cursor', {
+      x: 0.4,
+      y: 0.6,
+      color: '#2563eb',
+      widthRatio: 0.016,
+      drawing: false,
+    });
+    const receivedCursor = await cursorWait;
+    expect(receivedCursor).toMatchObject({ x: 0.4, y: 0.6, drawing: false });
+
     const strokeWait = waitForEvent<StrokePacket>(tv, 'canvas:strokeStart');
     p1.emit('canvas:strokeStart', {
       strokeId: 'live-1',
       color: '#111827',
       widthRatio: 0.02,
-      point: [0.25, 0.5],
+      point: [0.25, 0.5, 0.72],
     });
     const receivedStroke = await strokeWait;
     expect(receivedStroke.strokeId).toBe('live-1');
+    expect(receivedStroke.points[0]).toEqual([0.25, 0.5, 0.72]);
     expect(tvStrokes).toHaveLength(1);
 
     // Simulate phone sleep/reconnect for p1 using sessionToken -> reclaims exact private word!

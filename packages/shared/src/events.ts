@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  CursorPacket,
   PrivatePerformerState,
   PublicGameState,
   StrokePacket,
@@ -96,21 +97,36 @@ export const ReclaimSeatSchema = z.object({
   playerId: z.string().min(1),
 });
 
+export const CanvasPointSchema = z.union([
+  z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]),
+  z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]),
+]);
+
 export const StrokeStartSchema = z.object({
   strokeId: z.string().min(1).max(64),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  widthRatio: z.number().min(0.001).max(0.1),
-  point: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]),
+  widthRatio: z.number().min(0.001).max(0.12),
+  point: CanvasPointSchema,
 });
 
 export const StrokePointsSchema = z.object({
   strokeId: z.string().min(1).max(64),
-  points: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(1).max(100),
+  points: z.array(CanvasPointSchema).min(1).max(200),
 });
 
 export const StrokeEndSchema = z.object({
   strokeId: z.string().min(1).max(64),
 });
+
+export const CursorUpdateSchema = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    widthRatio: z.number().min(0.001).max(0.12),
+    drawing: z.boolean(),
+  })
+  .nullable();
 
 export const WordPackEntrySchema = z.object({
   word: z.string().trim().min(1).max(120),
@@ -224,6 +240,7 @@ export interface ClientToServerEvents {
   'canvas:strokeStart': (payload: z.infer<typeof StrokeStartSchema>) => void;
   'canvas:strokePoints': (payload: z.infer<typeof StrokePointsSchema>) => void;
   'canvas:strokeEnd': (payload: z.infer<typeof StrokeEndSchema>) => void;
+  'canvas:cursor': (payload: z.infer<typeof CursorUpdateSchema>) => void;
   'canvas:clear': () => void;
   'canvas:undo': () => void;
 }
@@ -235,6 +252,7 @@ export interface ServerToClientEvents {
   'canvas:strokeStart': (stroke: StrokePacket) => void;
   'canvas:strokePoints': (delta: StrokePointDelta) => void;
   'canvas:strokeEnd': (payload: { strokeId: string }) => void;
+  'canvas:cursor': (cursor: CursorPacket | null) => void;
   'canvas:clear': () => void;
   'canvas:undo': (payload: { strokeId: string }) => void;
   'sfx:cue': (payload: {
