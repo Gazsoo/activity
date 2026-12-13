@@ -5,7 +5,8 @@ export const singleStrokeRule: IRulePlugin = {
   meta: {
     id: 'single-stroke',
     nameHu: 'Egy vonal',
-    shortDescHu: 'Nem emelheted fel az ujjad — ha elengeded a képernyőt, lezár a rajztábla! (+1 bónusz)',
+    shortDescHu:
+      'Nem emelheted fel az ujjad vagy a filcet — egyetlen folyamatos vonallal kell rajzolnod! (+1 bónusz)',
     icon: '〰️',
     category: 'canvas',
     compatibleModes: ['draw'],

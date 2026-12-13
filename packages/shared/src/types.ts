@@ -1,5 +1,7 @@
 export type ActivityMode = 'draw' | 'explain' | 'mime';
 
+export type DrawingMedium = 'screen' | 'whiteboard';
+
 export type GamePhase =
   | 'LOBBY'
   | 'TURN_SETUP'
@@ -65,6 +67,7 @@ export interface RulePluginMetadata {
   scopes: RuleScope[];
   bonusPoints: number;
   isHandicap: boolean;
+  requiresDigitalCanvas?: boolean;
 }
 
 export interface ActiveRuleInstance {
@@ -132,6 +135,7 @@ export interface GameSettings {
   boardStrategyId: string;
   boardLength: number;
   boardThemeId: BoardThemeId;
+  drawingMedium: DrawingMedium;
   enabledWordPackIds: string[];
   globalRuleIds: string[];
   randomRuleFrequency: RandomRuleFrequency;

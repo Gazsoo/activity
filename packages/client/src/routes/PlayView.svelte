@@ -428,6 +428,28 @@
           </div>
 
           <div class="field">
+            <span>Rajzolás módja</span>
+            <div class="seg-row">
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.drawingMedium === 'screen'}
+                onclick={() => updateSettings({ drawingMedium: 'screen' })}
+              >
+                📱 Telefonon (TV-re tükrözve)
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.drawingMedium === 'whiteboard'}
+                onclick={() => updateSettings({ drawingMedium: 'whiteboard' })}
+              >
+                🖊️ Fizikai rajztábla (Whiteboard)
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
             <span>Szócsomagok (Magyar)</span>
             <div class="check-grid">
               {#each gameState.catalog.wordPacks as pack (pack.id)}
@@ -500,7 +522,11 @@
           <div class="field">
             <span>Kezdő extra szabályok (opcionális)</span>
             <div class="check-grid">
-              {#each gameState.catalog.rulePlugins.filter((p) => p.scopes.includes('game')) as plugin (plugin.id)}
+              {#each gameState.catalog.rulePlugins.filter(
+                (p) =>
+                  p.scopes.includes('game') &&
+                  (gameState!.settings.drawingMedium === 'screen' || !p.requiresDigitalCanvas),
+              ) as plugin (plugin.id)}
                 {@const active = gameState.settings.globalRuleIds.includes(plugin.id)}
                 <button
                   type="button"
@@ -661,7 +687,7 @@
       </section>
     {:else if (gameState.phase === 'ROUND_ACTIVE' || gameState.phase === 'ROUND_RESOLVE') && gameState.turn}
       <!-- Active Round -->
-      {#if isMyTurn && gameState.turn.selectedMode === 'draw'}
+      {#if isMyTurn && gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'screen'}
         <section class="draw-controller">
           <div class="draw-top-bar">
             <div class="draw-word-chip">
@@ -715,12 +741,20 @@
         <section class="card active-performer-card">
           <div class="round-head">
             <span class="mode-pill">
-              {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'explain']}
+              {gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard'
+                ? '🖊️ Rajzolás (Whiteboard)'
+                : MODE_LABELS_HU[gameState.turn.selectedMode ?? 'explain']}
             </span>
             <span class="big-timer" class:urgent={remainingSec <= 10}>
               {gameState.phase === 'ROUND_RESOLVE' ? '⏰ 0 mp' : `${remainingSec} mp`}
             </span>
           </div>
+
+          {#if gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard' && isMyTurn}
+            <div class="whiteboard-note">
+              🖊️ Használd a fizikai rajztáblát — a TV csak az időt mutatja!
+            </div>
+          {/if}
 
           {#if isMyTurn && privateState.card}
             <div class="secret-card">
@@ -887,6 +921,7 @@
         socket?.emit('host:toggleMidGameRule', { pluginId, enabled, remainingRounds }, handleAck)}
       onTriggerRandomRule={() => socket?.emit('host:triggerRandomRule', {}, handleAck)}
       onSelectBoardTheme={(boardThemeId) => updateSettings({ boardThemeId })}
+      onSelectDrawingMedium={(drawingMedium) => updateSettings({ drawingMedium })}
       onMovePlayer={(playerId, teamId) =>
         socket?.emit('host:movePlayer', { playerId, teamId }, handleAck)}
       onKickPlayer={(playerId) => socket?.emit('host:kickPlayer', { playerId }, handleAck)}
@@ -1269,6 +1304,17 @@
     border-radius: 10px;
     background: #0f172a;
     font-size: 0.95rem;
+  }
+
+  .whiteboard-note {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(95, 179, 217, 0.16);
+    border: 1px solid #5fb3d9;
+    color: #e0f2fe;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-align: center;
   }
 
   .options-stack {

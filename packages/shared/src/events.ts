@@ -38,6 +38,7 @@ export const UpdateSettingsSchema = z.object({
   boardStrategyId: z.string().min(1).optional(),
   boardLength: z.number().int().min(16).max(72).optional(),
   boardThemeId: z.string().min(1).optional(),
+  drawingMedium: z.enum(['screen', 'whiteboard']).optional(),
   enabledWordPackIds: z.array(z.string().min(1)).min(1).optional(),
   globalRuleIds: z.array(z.string().min(1)).optional(),
   randomRuleFrequency: z.enum(['off', 'special-only', 'every-round']).optional(),

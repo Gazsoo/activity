@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PublicGameState } from '@activity/shared';
+  import type { DrawingMedium, PublicGameState } from '@activity/shared';
   import { BOARD_THEMES } from '../../lib/board-themes/registry.js';
 
   interface Props {
@@ -11,6 +11,7 @@
     onToggleMidGameRule: (pluginId: string, enabled: boolean, remainingRounds?: number) => void;
     onTriggerRandomRule: () => void;
     onSelectBoardTheme: (themeId: string) => void;
+    onSelectDrawingMedium: (medium: DrawingMedium) => void;
     onMovePlayer: (playerId: string, teamId: string) => void;
     onKickPlayer: (playerId: string) => void;
     onTransferHost: (playerId: string) => void;
@@ -26,6 +27,7 @@
     onToggleMidGameRule,
     onTriggerRandomRule,
     onSelectBoardTheme,
+    onSelectDrawingMedium,
     onMovePlayer,
     onKickPlayer,
     onTransferHost,
@@ -85,7 +87,9 @@
         </p>
 
         <div class="rule-list">
-          {#each gameState.catalog.rulePlugins as plugin (plugin.id)}
+          {#each gameState.catalog.rulePlugins.filter(
+            (p) => gameState.settings.drawingMedium === 'screen' || !p.requiresDigitalCanvas,
+          ) as plugin (plugin.id)}
             {@const isMidActive = activeMidGameIds.has(plugin.id)}
             {@const isGlobal = gameState.settings.globalRuleIds.includes(plugin.id)}
             <div class="rule-row" class:active={isMidActive || isGlobal}>
@@ -127,6 +131,31 @@
               {/if}
             </div>
           {/each}
+        </div>
+      </section>
+
+      <!-- Drawing Medium Switcher -->
+      <section class="drawer-section">
+        <h3>🖊️ Rajzolás módja</h3>
+        <div class="medium-row">
+          <button
+            type="button"
+            class="theme-chip"
+            class:selected={gameState.settings.drawingMedium === 'screen'}
+            onclick={() => onSelectDrawingMedium('screen')}
+          >
+            <strong>📱 Telefon képernyő</strong>
+            <span>Élő rajzolás a TV-re</span>
+          </button>
+          <button
+            type="button"
+            class="theme-chip"
+            class:selected={gameState.settings.drawingMedium === 'whiteboard'}
+            onclick={() => onSelectDrawingMedium('whiteboard')}
+          >
+            <strong>🖊️ Fizikai tábla</strong>
+            <span>Whiteboard / papír használata</span>
+          </button>
         </div>
       </section>
 
@@ -392,6 +421,12 @@
   .theme-list {
     display: flex;
     flex-direction: column;
+    gap: 8px;
+  }
+
+  .medium-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
 

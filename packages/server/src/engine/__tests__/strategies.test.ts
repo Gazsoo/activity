@@ -12,6 +12,7 @@ function mockSettings(overrides: Partial<GameSettings> = {}): GameSettings {
     boardStrategyId: 'classic-oval',
     boardLength: 42,
     boardThemeId: 'classic-professional',
+    drawingMedium: 'screen',
     enabledWordPackIds: ['absurd-combo'],
     globalRuleIds: [],
     randomRuleFrequency: 'special-only',
@@ -134,6 +135,15 @@ describe('RuleRegistry & Starter Plugins', () => {
 
     const mimeRule = registry.pickRandomRule('mime', new Set(), () => 0.1);
     expect(mimeRule?.meta.id).toBe('three-statues');
+  });
+
+  it('excludes screen-only canvas handicaps when allowDigitalCanvasRules is false (whiteboard mode)', () => {
+    const registry = createDefaultRegistry([]);
+    const picked = registry.pickRandomRule('draw', new Set(), () => 0, {
+      allowDigitalCanvasRules: false,
+    });
+    expect(picked?.meta.id).toBe('single-stroke');
+    expect(picked?.meta.requiresDigitalCanvas).toBeFalsy();
   });
 
   it('supports plugging in a brand-new custom rule strategy dynamically', () => {

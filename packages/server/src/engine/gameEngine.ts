@@ -129,6 +129,7 @@ export class GameEngine {
       boardStrategyId: 'classic-oval',
       boardLength: 42,
       boardThemeId: 'classic-professional',
+      drawingMedium: 'screen',
       enabledWordPackIds: defaultPacks,
       globalRuleIds: [],
       randomRuleFrequency: 'special-only',
@@ -394,6 +395,9 @@ export class GameEngine {
     if (patch.boardThemeId !== undefined) {
       this.settings.boardThemeId = patch.boardThemeId;
     }
+    if (patch.drawingMedium !== undefined) {
+      this.settings.drawingMedium = patch.drawingMedium;
+    }
     if (patch.enabledWordPackIds !== undefined) {
       const validIds = patch.enabledWordPackIds.filter((id) => this.registry.getWordProvider(id));
       if (validIds.length === 0) {
@@ -465,7 +469,9 @@ export class GameEngine {
       ...(this.turn?.activeRules.map((r) => r.pluginId) ?? []),
     ]);
 
-    const picked = this.registry.pickRandomRule(mode, existingIds, this.rng);
+    const picked = this.registry.pickRandomRule(mode, existingIds, this.rng, {
+      allowDigitalCanvasRules: this.settings.drawingMedium === 'screen',
+    });
     if (!picked) {
       throw new Error('Nincs több új, ehhez a módhoz illő véletlen nehezítés.');
     }
@@ -584,7 +590,9 @@ export class GameEngine {
         ...this.settings.globalRuleIds,
         ...this.midGameRules.map((r) => r.pluginId),
       ]);
-      const rolled = this.registry.pickRandomRule(input.mode, exclude, this.rng);
+      const rolled = this.registry.pickRandomRule(input.mode, exclude, this.rng, {
+        allowDigitalCanvasRules: this.settings.drawingMedium === 'screen',
+      });
       if (rolled) {
         turnRolledRules.push({
           pluginId: rolled.meta.id,
@@ -1073,6 +1081,7 @@ export class GameEngine {
       const plugin = this.registry.getRulePlugin(instance.pluginId);
       if (!plugin) return;
       if (!plugin.meta.compatibleModes.includes(mode)) return;
+      if (this.settings.drawingMedium === 'whiteboard' && plugin.meta.requiresDigitalCanvas) return;
       if (!byId.has(instance.pluginId)) {
         byId.set(instance.pluginId, { ...instance });
       }
@@ -1291,6 +1300,9 @@ export class GameEngine {
   }
 
   private canDraw(actorId: string): boolean {
+    if (this.settings.drawingMedium === 'whiteboard') {
+      return false;
+    }
     if (this.phase !== 'ROUND_ACTIVE' || !this.turn || this.turn.selectedMode !== 'draw') {
       return false;
     }

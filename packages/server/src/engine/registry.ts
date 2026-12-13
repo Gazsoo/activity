@@ -73,11 +73,14 @@ export class RuleRegistry {
     mode: ActivityMode,
     excludeIds: Set<string>,
     rng: () => number,
+    options?: { allowDigitalCanvasRules?: boolean },
   ): IRulePlugin | null {
+    const allowDigital = options?.allowDigitalCanvasRules ?? true;
     const candidates = Array.from(this.rulePlugins.values()).filter(
       (plugin) =>
         plugin.meta.scopes.includes('round') &&
         plugin.meta.compatibleModes.includes(mode) &&
+        (allowDigital || !plugin.meta.requiresDigitalCanvas) &&
         !excludeIds.has(plugin.meta.id),
     );
     if (candidates.length === 0) return null;

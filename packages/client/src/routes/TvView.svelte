@@ -67,7 +67,8 @@
   const isDrawStageActive = $derived(
     gameState !== null &&
       (gameState.phase === 'ROUND_ACTIVE' || gameState.phase === 'ROUND_RESOLVE') &&
-      gameState.turn?.selectedMode === 'draw',
+      gameState.turn?.selectedMode === 'draw' &&
+      gameState.settings.drawingMedium === 'screen',
   );
 
   const isOverlayCenterActive = $derived(
@@ -318,6 +319,14 @@
                 <span>
                   Pálya: <strong>{gameState.settings.boardLength} mező</strong>
                 </span>
+                <span>
+                  Rajzolás:
+                  <strong>
+                    {gameState.settings.drawingMedium === 'whiteboard'
+                      ? '🖊️ Fizikai rajztábla'
+                      : '📱 Telefonos képernyő'}
+                  </strong>
+                </span>
                 {#if activeRuleMetas.length > 0}
                   <div class="rule-badges">
                     {#each activeRuleMetas as rule (rule.id)}
@@ -463,7 +472,11 @@
                   class="mode-tag huge"
                   style="background: {modeBadgeColor(gameState.turn.selectedMode)};"
                 >
-                  {gameState.turn.selectedMode === 'explain' ? '🗣️ KÖRÜLÍRÁS' : '🎭 MUTOGATÁS'}
+                  {gameState.turn.selectedMode === 'draw'
+                    ? '🖊️ RAJZOLÁS (FIZIKAI TÁBLA)'
+                    : gameState.turn.selectedMode === 'explain'
+                      ? '🗣️ KÖRÜLÍRÁS'
+                      : '🎭 MUTOGATÁS'}
                 </span>
                 {#if gameState.turn.isOpenRound}
                   <span class="open-round-banner inline">🔥 NYÍLT KÖR — MINDENKI TIPPEL!</span>

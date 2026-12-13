@@ -215,4 +215,30 @@ describe('GameEngine', () => {
     expect(finalState.winnerTeamId).toBe('team-red');
     expect(finalState.teams[0].position).toBe(15);
   });
+
+  it('respects whiteboard drawingMedium by disabling screen canvas strokes and digital-only rules', () => {
+    const { engine, p1 } = createTestGame();
+    enginesToCleanup.push(engine);
+
+    engine.updateSettings(p1.playerId, {
+      drawingMedium: 'whiteboard',
+      globalRuleIds: ['fading-ink'],
+    });
+    engine.startGame(p1.playerId);
+
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-4' });
+    const state = engine.getPublicState();
+    // fading-ink requires digital canvas -> automatically omitted in whiteboard mode
+    expect(state.turn?.activeRules.some((r) => r.pluginId === 'fading-ink')).toBe(false);
+
+    engine.startRound(p1.playerId);
+    // Screen strokes are ignored when using physical whiteboard
+    const stroke = engine.handleStrokeStart(p1.playerId, {
+      strokeId: 'wb-1',
+      color: '#111827',
+      widthRatio: 0.02,
+      point: [0.5, 0.5],
+    });
+    expect(stroke).toBeNull();
+  });
 });

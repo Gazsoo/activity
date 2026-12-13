@@ -12,6 +12,7 @@ export const fadingInkRule: IRulePlugin = {
     scopes: ['game', 'mid-game', 'round'],
     bonusPoints: 1,
     isHandicap: true,
+    requiresDigitalCanvas: true,
   },
 
   getCanvasConstraints(_ctx: TurnContext): Partial<CanvasConstraints> {
