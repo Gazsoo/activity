@@ -1,0 +1,10 @@
+node_modules/
+dist/
+packages/*/dist/
+.vite/
+.env
+.env.local
+*.log
+.DS_Store
+coverage/
+custom-packs/

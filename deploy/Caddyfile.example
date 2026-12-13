@@ -1,0 +1,5 @@
+# Optional Caddy snippet if you want to route Activity behind Caddy
+# Caddy automatically proxies Socket.IO WebSockets with zero extra config.
+{$ACTIVITY_DOMAIN:activity.local} {
+    reverse_proxy activity:8080
+}

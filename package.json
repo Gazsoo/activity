@@ -1,0 +1,26 @@
+{
+  "name": "activity-party-framework",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=@activity/shared run build",
+    "build:server": "npm --workspace=@activity/server run build",
+    "build:client": "npm --workspace=@activity/client run build",
+    "build": "npm run build:shared && npm run build:server && npm run build:client",
+    "dev": "npm run build:shared && concurrently -n shared,server,client -c cyan,green,magenta \"npm --workspace=@activity/shared run dev\" \"npm --workspace=@activity/server run dev\" \"npm --workspace=@activity/client run dev\"",
+    "start": "node packages/server/dist/index.js",
+    "test": "npm run build:shared && npm --workspace=@activity/server run test",
+    "typecheck": "npm run build:shared && npm --workspace=@activity/server run typecheck && npm --workspace=@activity/client run check"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
