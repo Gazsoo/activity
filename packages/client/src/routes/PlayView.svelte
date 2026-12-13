@@ -1,0 +1,1517 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import {
+    DEFAULT_CANVAS_CONSTRAINTS,
+    MODE_LABELS_HU,
+    type ActionAck,
+    type ActivityMode,
+    type PrivatePerformerState,
+    type PublicGameState,
+    type RulePluginMetadata,
+    type StrokePacket,
+  } from '@activity/shared';
+  import { createActivitySocket, type ActivitySocket } from '../lib/socket.js';
+  import DrawingCanvas from '../components/canvas/DrawingCanvas.svelte';
+  import HostDrawer from '../components/play/HostDrawer.svelte';
+
+  const STORAGE_TOKEN_KEY = 'activity_session_token';
+  const STORAGE_NAME_KEY = 'activity_player_name';
+
+  let socket: ActivitySocket | null = null;
+  let connected = $state(false);
+  let gameState = $state<PublicGameState | null>(null);
+  let privateState = $state<PrivatePerformerState>({ turnNumber: 0, card: null });
+  let strokes = $state<StrokePacket[]>([]);
+
+  let nameInput = $state('');
+  let myPlayerId = $state<string | null>(null);
+  let joined = $state(false);
+  let errorBanner = $state<string | null>(null);
+  let showHostDrawer = $state(false);
+  let showOpenRoundWinnerPicker = $state(false);
+
+  // Turn setup local selection
+  let pickedMode = $state<ActivityMode>('draw');
+  let remainingMs = $state(0);
+
+  const me = $derived(
+    gameState && myPlayerId
+      ? gameState.players.find((p) => p.id === myPlayerId) ?? null
+      : null,
+  );
+
+  const isHost = $derived(Boolean(me?.isHost));
+  const isMyTurn = $derived(
+    Boolean(gameState?.turn && myPlayerId && gameState.turn.performerId === myPlayerId),
+  );
+  const canControlTurn = $derived(isMyTurn || isHost);
+
+  const activeTeam = $derived(
+    gameState ? gameState.teams[gameState.activeTeamIndex] ?? null : null,
+  );
+
+  const activePerformer = $derived(
+    gameState?.turn
+      ? gameState.players.find((p) => p.id === gameState!.turn!.performerId) ?? null
+      : null,
+  );
+
+  const activeRuleMetas = $derived.by(() => {
+    if (!gameState?.turn) return [] as RulePluginMetadata[];
+    const byId = new Map(gameState.catalog.rulePlugins.map((r) => [r.id, r]));
+    return gameState.turn.activeRules
+      .map((r) => byId.get(r.pluginId))
+      .filter((r): r is RulePluginMetadata => Boolean(r));
+  });
+
+  const remainingSec = $derived(Math.ceil(remainingMs / 1000));
+
+  function showError(msg: string) {
+    errorBanner = msg;
+    setTimeout(() => {
+      if (errorBanner === msg) errorBanner = null;
+    }, 4500);
+  }
+
+  function handleAck(ack?: ActionAck<unknown>) {
+    if (ack && !ack.ok && ack.error) {
+      showError(ack.error);
+    }
+  }
+
+  function joinGame(overrideName?: string, overrideToken?: string) {
+    const cleanName = (overrideName ?? nameInput).trim();
+    if (!cleanName || !socket) return;
+
+    socket.emit(
+      'player:join',
+      {
+        name: cleanName,
+        sessionToken: overrideToken ?? localStorage.getItem(STORAGE_TOKEN_KEY) ?? undefined,
+      },
+      (ack) => {
+        if (!ack.ok || !ack.data) {
+          showError(ack.error ?? 'Nem sikerült csatlakozni.');
+          return;
+        }
+        myPlayerId = ack.data.playerId;
+        localStorage.setItem(STORAGE_TOKEN_KEY, ack.data.sessionToken);
+        localStorage.setItem(STORAGE_NAME_KEY, cleanName);
+        joined = true;
+        errorBanner = null;
+      },
+    );
+  }
+
+  function switchTeam(teamId: string) {
+    socket?.emit('player:switchTeam', { teamId }, handleAck);
+  }
+
+  function updateSettings(patch: Parameters<ActivitySocket['emit']>[1]) {
+    socket?.emit('host:updateSettings', patch as never, handleAck);
+  }
+
+  function togglePack(packId: string) {
+    if (!gameState) return;
+    const current = gameState.settings.enabledWordPackIds;
+    const exists = current.includes(packId);
+    const next = exists ? current.filter((id) => id !== packId) : [...current, packId];
+    if (next.length === 0) {
+      showError('Legalább 1 szócsomagnak aktívnak kell maradnia!');
+      return;
+    }
+    updateSettings({ enabledWordPackIds: next });
+  }
+
+  function toggleGlobalRule(pluginId: string) {
+    if (!gameState) return;
+    const current = gameState.settings.globalRuleIds;
+    const next = current.includes(pluginId)
+      ? current.filter((id) => id !== pluginId)
+      : [...current, pluginId];
+    updateSettings({ globalRuleIds: next });
+  }
+
+  function selectOption(optionId: string) {
+    const allowed = gameState?.turn?.allowedModes ?? ['draw'];
+    const mode = allowed.includes(pickedMode) ? pickedMode : allowed[0];
+    socket?.emit('turn:selectSetup', { mode, optionId }, handleAck);
+  }
+
+  function onJudgeSuccess() {
+    if (gameState?.turn?.isOpenRound) {
+      showOpenRoundWinnerPicker = true;
+      return;
+    }
+    socket?.emit('turn:judge', { result: 'success' }, handleAck);
+  }
+
+  function judgeOpenRoundWinner(winningTeamId: string) {
+    showOpenRoundWinnerPicker = false;
+    socket?.emit('turn:judge', { result: 'success', winningTeamId }, handleAck);
+  }
+
+  function onJudgeFail() {
+    showOpenRoundWinnerPicker = false;
+    socket?.emit('turn:judge', { result: 'fail' }, handleAck);
+  }
+
+  // Canvas callbacks (optimistic local echo + socket stream)
+  function handleStrokeStart(payload: {
+    strokeId: string;
+    color: string;
+    widthRatio: number;
+    point: [number, number];
+  }) {
+    const packet: StrokePacket = {
+      strokeId: payload.strokeId,
+      color: payload.color,
+      widthRatio: payload.widthRatio,
+      points: [payload.point],
+      createdAt: Date.now(),
+    };
+    strokes = [...strokes, packet];
+    socket?.emit('canvas:strokeStart', payload);
+  }
+
+  function handleStrokePoints(payload: { strokeId: string; points: Array<[number, number]> }) {
+    strokes = strokes.map((s) =>
+      s.strokeId === payload.strokeId ? { ...s, points: [...s.points, ...payload.points] } : s,
+    );
+    socket?.emit('canvas:strokePoints', payload);
+  }
+
+  function handleStrokeEnd(strokeId: string) {
+    socket?.emit('canvas:strokeEnd', { strokeId });
+  }
+
+  function handleCanvasClear() {
+    strokes = [];
+    socket?.emit('canvas:clear');
+  }
+
+  function handleCanvasUndo() {
+    strokes = strokes.slice(0, -1);
+    socket?.emit('canvas:undo');
+  }
+
+  let timerInterval: ReturnType<typeof setInterval> | null = null;
+
+  onMount(() => {
+    const savedName = localStorage.getItem(STORAGE_NAME_KEY) ?? '';
+    const savedToken = localStorage.getItem(STORAGE_TOKEN_KEY) ?? '';
+    nameInput = savedName;
+
+    socket = createActivitySocket();
+
+    socket.on('connect', () => {
+      connected = true;
+      const token = localStorage.getItem(STORAGE_TOKEN_KEY);
+      const name = localStorage.getItem(STORAGE_NAME_KEY);
+      if (token && name) {
+        joinGame(name, token);
+      }
+    });
+
+    socket.on('disconnect', () => {
+      connected = false;
+    });
+
+    socket.on('game:state', (state) => {
+      gameState = state;
+      if (state.turn) {
+        if (!state.turn.allowedModes.includes(pickedMode)) {
+          pickedMode = state.turn.allowedModes[0];
+        }
+        if (state.turn.pausedRemainingMs !== null) {
+          remainingMs = state.turn.pausedRemainingMs;
+        } else if (state.turn.timerEndAt) {
+          remainingMs = Math.max(0, state.turn.timerEndAt - Date.now());
+        } else {
+          remainingMs = state.turn.durationSec * 1000;
+        }
+      }
+      if (state.phase !== 'ROUND_ACTIVE' && state.phase !== 'ROUND_RESOLVE') {
+        showOpenRoundWinnerPicker = false;
+      }
+    });
+
+    socket.on('player:privateState', (priv) => {
+      privateState = priv;
+    });
+
+    socket.on('canvas:sync', (allStrokes) => {
+      strokes = allStrokes;
+    });
+
+    socket.on('canvas:clear', () => {
+      strokes = [];
+    });
+
+    socket.on('canvas:undo', ({ strokeId }) => {
+      strokes = strokes.filter((s) => s.strokeId !== strokeId);
+    });
+
+    socket.on('player:kicked', ({ reasonHu }) => {
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
+      joined = false;
+      myPlayerId = null;
+      showError(reasonHu);
+    });
+
+    timerInterval = setInterval(() => {
+      if (gameState?.phase === 'ROUND_ACTIVE' && gameState.turn) {
+        if (gameState.turn.pausedRemainingMs !== null) {
+          remainingMs = gameState.turn.pausedRemainingMs;
+        } else if (gameState.turn.timerEndAt) {
+          remainingMs = Math.max(0, gameState.turn.timerEndAt - Date.now());
+        }
+      }
+    }, 150);
+
+    // If socket connected immediately with saved credentials
+    if (savedToken && savedName && socket.connected) {
+      joinGame(savedName, savedToken);
+    }
+  });
+
+  onDestroy(() => {
+    if (timerInterval) clearInterval(timerInterval);
+    socket?.disconnect();
+  });
+</script>
+
+<div class="play-shell">
+  <!-- Compact Mobile Header -->
+  <header class="play-header">
+    <div class="header-left">
+      <span class="conn-dot" class:online={connected}></span>
+      <strong>ACTIVITY</strong>
+      {#if me}
+        <span class="me-badge">{me.isHost ? '👑 ' : ''}{me.name}</span>
+      {/if}
+    </div>
+
+    {#if isHost && joined && gameState}
+      <button type="button" class="host-btn" onclick={() => (showHostDrawer = true)}>
+        ⚙️ Host
+      </button>
+    {/if}
+  </header>
+
+  {#if errorBanner}
+    <div class="error-banner">{errorBanner}</div>
+  {/if}
+
+  <main class="play-main">
+    {#if !joined}
+      <!-- Join Form -->
+      <section class="card join-card">
+        <h1>🎲 Csatlakozás</h1>
+        <p class="muted">Add meg a neved, hogy beszállj a játékba!</p>
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            joinGame();
+          }}
+        >
+          <input
+            type="text"
+            placeholder="Neved (pl. Bence)"
+            maxlength="24"
+            bind:value={nameInput}
+            required
+          />
+          <button type="submit" class="btn-primary big" disabled={!connected || !nameInput.trim()}>
+            Csatlakozás a szobához
+          </button>
+        </form>
+      </section>
+    {:else if !gameState}
+      <div class="card center">Szinkronizálás...</div>
+    {:else if gameState.phase === 'LOBBY'}
+      <!-- Lobby: Team Picker -->
+      <section class="card">
+        <div class="section-head">
+          <h2>Csapatválasztás</h2>
+          {#if isHost && gameState.teams.length < 4}
+            <button
+              type="button"
+              class="mini-action"
+              onclick={() => socket?.emit('host:addTeam', {}, handleAck)}
+            >
+              + Csapat
+            </button>
+          {/if}
+        </div>
+
+        <div class="teams-list">
+          {#each gameState.teams as team (team.id)}
+            {@const isMine = me?.teamId === team.id}
+            <div
+              class="team-card"
+              class:mine={isMine}
+              style="border-left-color: {team.color};"
+            >
+              <div class="team-card-top">
+                <button type="button" class="team-select-btn" onclick={() => switchTeam(team.id)}>
+                  <span class="swatch" style="background: {team.color};"></span>
+                  <strong>{team.name}</strong>
+                  {#if isMine}
+                    <span class="mine-tag">Itt vagy</span>
+                  {/if}
+                </button>
+                {#if isHost && gameState.teams.length > 2}
+                  <button
+                    type="button"
+                    class="remove-team-btn"
+                    onclick={() => socket?.emit('host:removeTeam', { teamId: team.id }, handleAck)}
+                  >
+                    ✕
+                  </button>
+                {/if}
+              </div>
+
+              <div class="team-members">
+                {#if team.playerIds.length === 0}
+                  <span class="muted small">Üres csapat</span>
+                {:else}
+                  {#each team.playerIds as pid (pid)}
+                    {@const p = gameState.players.find((pl) => pl.id === pid)}
+                    {#if p}
+                      <span class="member-pill">{p.isHost ? '👑 ' : ''}{p.name}</span>
+                    {/if}
+                  {/each}
+                {/if}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </section>
+
+      <!-- Host Lobby Setup -->
+      {#if isHost}
+        <section class="card host-setup-card">
+          <h2>👑 Játék beállítások</h2>
+
+          <label class="field">
+            <span>Pontozási stratégia</span>
+            <select
+              value={gameState.settings.scoringStrategyId}
+              onchange={(e) => updateSettings({ scoringStrategyId: e.currentTarget.value })}
+            >
+              {#each gameState.catalog.scoringStrategies as s (s.id)}
+                <option value={s.id}>{s.nameHu}</option>
+              {/each}
+            </select>
+            <small class="muted">
+              {gameState.catalog.scoringStrategies.find(
+                (s) => s.id === gameState!.settings.scoringStrategyId,
+              )?.descriptionHu}
+            </small>
+          </label>
+
+          <div class="field">
+            <span>Pályahossz</span>
+            <div class="seg-row">
+              {#each [24, 42, 56] as len (len)}
+                <button
+                  type="button"
+                  class="seg-btn"
+                  class:active={gameState.settings.boardLength === len}
+                  onclick={() => updateSettings({ boardLength: len })}
+                >
+                  {len === 24 ? 'Gyors (24)' : len === 42 ? 'Klasszikus (42)' : 'Maraton (56)'}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="field">
+            <span>Szócsomagok (Magyar)</span>
+            <div class="check-grid">
+              {#each gameState.catalog.wordPacks as pack (pack.id)}
+                {@const enabled = gameState.settings.enabledWordPackIds.includes(pack.id)}
+                <button
+                  type="button"
+                  class="toggle-card"
+                  class:active={enabled}
+                  onclick={() => togglePack(pack.id)}
+                >
+                  <strong>{enabled ? '✅ ' : ''}{pack.nameHu}</strong>
+                  <small>{pack.descriptionHu}</small>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="field">
+            <span>Véletlen extra nehezítések</span>
+            <div class="seg-row">
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.randomRuleFrequency === 'off'}
+                onclick={() => updateSettings({ randomRuleFrequency: 'off' })}
+              >
+                Kikapcsolva
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.randomRuleFrequency === 'special-only'}
+                onclick={() => updateSettings({ randomRuleFrequency: 'special-only' })}
+              >
+                Csak „S” mezőn
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.randomRuleFrequency === 'every-round'}
+                onclick={() => updateSettings({ randomRuleFrequency: 'every-round' })}
+              >
+                Minden körben
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span>„S” speciális mező hatása</span>
+            <div class="seg-row">
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.specialTileBehavior === 'random-rule'}
+                onclick={() => updateSettings({ specialTileBehavior: 'random-rule' })}
+              >
+                🎲 Véletlen nehezítés
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.specialTileBehavior === 'open-round'}
+                onclick={() => updateSettings({ specialTileBehavior: 'open-round' })}
+              >
+                🔥 Nyílt kör
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span>Kezdő extra szabályok (opcionális)</span>
+            <div class="check-grid">
+              {#each gameState.catalog.rulePlugins.filter((p) => p.scopes.includes('game')) as plugin (plugin.id)}
+                {@const active = gameState.settings.globalRuleIds.includes(plugin.id)}
+                <button
+                  type="button"
+                  class="toggle-card"
+                  class:active
+                  onclick={() => toggleGlobalRule(plugin.id)}
+                >
+                  <strong>{plugin.icon} {plugin.nameHu}</strong>
+                  <small>{plugin.shortDescHu}</small>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="btn-primary big"
+            onclick={() => socket?.emit('host:startGame', handleAck)}
+          >
+            🚀 JÁTÉK INDÍTÁSA
+          </button>
+        </section>
+      {:else}
+        <section class="card center muted">
+          Várakozás a Hostra, hogy elindítsa a játékot...
+        </section>
+      {/if}
+    {:else if gameState.phase === 'TURN_SETUP' && gameState.turn}
+      <!-- Turn Setup -->
+      <section class="card">
+        <div class="turn-pill" style="background: {activeTeam?.color};">
+          {activeTeam?.name} • {activePerformer?.name}
+        </div>
+
+        {#if canControlTurn}
+          <h2>{isMyTurn ? 'Te jössz!' : `Választás (${activePerformer?.name} helyett)`}</h2>
+
+          {#if gameState.turn.allowedModes.length > 1}
+            <div class="field">
+              <span>Válassz játékmódot (Szabad mező!)</span>
+              <div class="mode-grid">
+                {#each gameState.turn.allowedModes as mode (mode)}
+                  <button
+                    type="button"
+                    class="mode-btn mode-{mode}"
+                    class:selected={pickedMode === mode}
+                    onclick={() => (pickedMode = mode)}
+                  >
+                    {mode === 'draw' ? '✏️ Rajzolás' : mode === 'explain' ? '🗣️ Körülírás' : '🎭 Mutogatás'}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {:else}
+            <div class="locked-mode">
+              Kötelező mód ezen a mezőn:
+              <strong>{MODE_LABELS_HU[gameState.turn.allowedModes[0]]}</strong>
+            </div>
+          {/if}
+
+          <div class="field">
+            <span>Válassz nehézséget / licitet</span>
+            <div class="options-stack">
+              {#each gameState.turn.availableOptions as opt (opt.id)}
+                <button
+                  type="button"
+                  class="option-btn"
+                  onclick={() => selectOption(opt.id)}
+                >
+                  <strong>{opt.labelHu}</strong>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {:else}
+          <div class="center wait-box">
+            <div class="big-emoji">⏳</div>
+            <p>
+              <strong>{activePerformer?.name}</strong> választja a feladvány nehézségét...
+            </p>
+          </div>
+        {/if}
+      </section>
+    {:else if gameState.phase === 'PRE_ROUND' && gameState.turn}
+      <!-- Pre-Round Secret Reveal -->
+      <section class="card">
+        <div class="turn-pill" style="background: {activeTeam?.color};">
+          {activeTeam?.name} • {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'draw']}
+        </div>
+
+        {#if isMyTurn && privateState.card}
+          <div class="secret-card">
+            <span class="secret-kicker">TITKOS FELADVÁNY • {privateState.card.category}</span>
+            <div class="secret-word">{privateState.card.word}</div>
+            {#if privateState.card.forbiddenWords && privateState.card.forbiddenWords.length > 0}
+              <div class="forbidden-hint">
+                Ne mondd ki a szót vagy részeit!
+              </div>
+            {/if}
+          </div>
+
+          {#if gameState.turn.isOpenRound}
+            <div class="alert-box">🔥 NYÍLT KÖR — minden csapat tippelhet egyszerre!</div>
+          {/if}
+
+          {#if activeRuleMetas.length > 0}
+            <div class="rules-box">
+              {#each activeRuleMetas as r (r.id)}
+                <div class="rule-item">
+                  <strong>{r.icon} {r.nameHu}</strong>
+                  <span>{r.shortDescHu}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="action-row">
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => socket?.emit('turn:redrawCard', handleAck)}
+            >
+              🔄 Másik kártya
+            </button>
+            <button
+              type="button"
+              class="btn-primary big"
+              onclick={() => socket?.emit('turn:startRound', handleAck)}
+            >
+              ▶️ INDÍTÁS ({gameState.turn.durationSec} mp)
+            </button>
+          </div>
+        {:else if isHost}
+          <div class="center wait-box">
+            <p>
+              <strong>{activePerformer?.name}</strong> nézi a titkos feladványt...
+            </p>
+            <button
+              type="button"
+              class="btn-primary"
+              onclick={() => socket?.emit('turn:startRound', handleAck)}
+            >
+              ▶️ Indítás Hostként
+            </button>
+          </div>
+        {:else}
+          <div class="center wait-box">
+            <div class="big-emoji">👀</div>
+            <p>
+              <strong>{activePerformer?.name}</strong> hamarosan indítja a kört!
+              Figyeld a TV-t!
+            </p>
+            {#if gameState.turn.isOpenRound}
+              <div class="alert-box">🔥 NYÍLT KÖR — TE IS TIPPELHETSZ!</div>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {:else if (gameState.phase === 'ROUND_ACTIVE' || gameState.phase === 'ROUND_RESOLVE') && gameState.turn}
+      <!-- Active Round -->
+      {#if isMyTurn && gameState.turn.selectedMode === 'draw'}
+        <section class="draw-controller">
+          <div class="draw-top-bar">
+            <div class="draw-word-chip">
+              <small>FELADVÁNY</small>
+              <strong>{privateState.card?.word ?? '...'}</strong>
+            </div>
+            <div class="mini-timer" class:urgent={remainingSec <= 10}>
+              {gameState.phase === 'ROUND_RESOLVE' ? '0s' : `${remainingSec}s`}
+            </div>
+          </div>
+
+          <div class="draw-canvas-flex">
+            <DrawingCanvas
+              {strokes}
+              constraints={gameState.turn.canvasConstraints ?? DEFAULT_CANVAS_CONSTRAINTS}
+              disabled={gameState.phase !== 'ROUND_ACTIVE' || gameState.turn.pausedRemainingMs !== null}
+              onStrokeStart={handleStrokeStart}
+              onStrokePoints={handleStrokePoints}
+              onStrokeEnd={handleStrokeEnd}
+              onClear={handleCanvasClear}
+              onUndo={handleCanvasUndo}
+            />
+          </div>
+
+          {#if showOpenRoundWinnerPicker}
+            <div class="open-winner-picker">
+              <strong>Melyik csapat találta ki?</strong>
+              <div class="winner-btns">
+                {#each gameState.teams as t (t.id)}
+                  <button
+                    type="button"
+                    class="team-win-btn"
+                    style="background: {t.color};"
+                    onclick={() => judgeOpenRoundWinner(t.id)}
+                  >
+                    {t.name}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {:else}
+            <div class="judge-bar">
+              <button type="button" class="btn-fail" onclick={onJudgeFail}>❌ Passz / Hiba</button>
+              <button type="button" class="btn-success" onclick={onJudgeSuccess}>
+                ✅ Kitalálták!
+              </button>
+            </div>
+          {/if}
+        </section>
+      {:else if canControlTurn}
+        <section class="card active-performer-card">
+          <div class="round-head">
+            <span class="mode-pill">
+              {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'explain']}
+            </span>
+            <span class="big-timer" class:urgent={remainingSec <= 10}>
+              {gameState.phase === 'ROUND_RESOLVE' ? '⏰ 0 mp' : `${remainingSec} mp`}
+            </span>
+          </div>
+
+          {#if isMyTurn && privateState.card}
+            <div class="secret-card">
+              <span class="secret-kicker">{privateState.card.category}</span>
+              <div class="secret-word">{privateState.card.word}</div>
+            </div>
+          {:else}
+            <div class="center muted">
+              Host vezérlő nézet ({activePerformer?.name} előadása folyamatban)
+            </div>
+          {/if}
+
+          {#if activeRuleMetas.length > 0}
+            <div class="rules-box">
+              {#each activeRuleMetas as r (r.id)}
+                <div class="rule-item">
+                  <strong>{r.icon} {r.nameHu}</strong>
+                  <span>{r.shortDescHu}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+
+          {#if showOpenRoundWinnerPicker}
+            <div class="open-winner-picker">
+              <strong>Melyik csapat találta ki?</strong>
+              <div class="winner-btns">
+                {#each gameState.teams as t (t.id)}
+                  <button
+                    type="button"
+                    class="team-win-btn"
+                    style="background: {t.color};"
+                    onclick={() => judgeOpenRoundWinner(t.id)}
+                  >
+                    {t.name}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {:else}
+            <div class="judge-bar">
+              <button type="button" class="btn-fail" onclick={onJudgeFail}>❌ Nem sikerült</button>
+              <button type="button" class="btn-success" onclick={onJudgeSuccess}>
+                ✅ Kitalálták!
+              </button>
+            </div>
+          {/if}
+        </section>
+      {:else}
+        <section class="card center wait-box">
+          <div class="big-timer" class:urgent={remainingSec <= 10}>
+            {gameState.phase === 'ROUND_RESOLVE' ? '⏰ 0 mp' : `${remainingSec} mp`}
+          </div>
+          <h3>{activePerformer?.name} • {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'draw']}</h3>
+          <p class="muted">Nézd a TV-t és kiabáljátok be a tippeket!</p>
+          {#if activeRuleMetas.length > 0}
+            <div class="rules-box">
+              {#each activeRuleMetas as r (r.id)}
+                <div class="rule-item">
+                  <strong>{r.icon} {r.nameHu}</strong>
+                  <span>{r.shortDescHu}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
+    {:else if gameState.phase === 'STEAL_PHASE'}
+      <section class="card center">
+        <div class="big-emoji">🏴‍☠️</div>
+        <h2>Rablási fázis!</h2>
+        <p class="muted">A többi csapat tehet 1-1 gyors tippet a pont feléért.</p>
+        {#if canControlTurn}
+          <div class="winner-btns">
+            {#each gameState.teams.filter((t) => t.id !== activeTeam?.id) as team (team.id)}
+              <button
+                type="button"
+                class="team-win-btn"
+                style="background: {team.color};"
+                onclick={() =>
+                  socket?.emit('turn:resolveSteal', { stealingTeamId: team.id }, handleAck)}
+              >
+                {team.name} elrabolta!
+              </button>
+            {/each}
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => socket?.emit('turn:resolveSteal', { stealingTeamId: null }, handleAck)}
+            >
+              Senki nem találta el
+            </button>
+          </div>
+        {/if}
+      </section>
+    {:else if gameState.phase === 'SCORING' && gameState.turn?.lastOutcome}
+      {@const out = gameState.turn.lastOutcome}
+      <section class="card center">
+        <div class="big-emoji">
+          {out.result === 'success' ? '🎉' : out.result === 'stolen' ? '🏴‍☠️' : '😬'}
+        </div>
+        <div class="muted small">A feladvány ez volt:</div>
+        <h2 class="reveal-word">{out.revealedWord}</h2>
+        <p>{out.reasonHu}</p>
+
+        {#if canControlTurn}
+          <button
+            type="button"
+            class="btn-primary big"
+            onclick={() => socket?.emit('turn:nextTurn', handleAck)}
+          >
+            ➡️ Következő kör
+          </button>
+        {/if}
+
+        {#if isHost && gameState.undo.canUndo}
+          <button
+            type="button"
+            class="btn-undo-inline"
+            onclick={() => socket?.emit('host:undo', handleAck)}
+          >
+            ↩️ Félreértés volt — Visszalépés
+          </button>
+        {/if}
+      </section>
+    {:else if gameState.phase === 'GAME_OVER'}
+      {@const winner = gameState.teams.find((t) => t.id === gameState!.winnerTeamId)}
+      <section class="card center">
+        <div class="big-emoji">🏆</div>
+        <h2>{winner?.name ?? 'Győztes'} nyert!</h2>
+        <div class="standings-mini">
+          {#each [...gameState.teams].sort((a, b) => b.position - a.position) as t (t.id)}
+            <div class="standing-chip">
+              <span class="swatch" style="background: {t.color};"></span>
+              <strong>{t.name}</strong>
+              <span>{t.position} mező</span>
+            </div>
+          {/each}
+        </div>
+        {#if isHost}
+          <button
+            type="button"
+            class="btn-primary big"
+            onclick={() => socket?.emit('host:resetToLobby', handleAck)}
+          >
+            🔄 Új játék (Lobbi)
+          </button>
+        {/if}
+      </section>
+    {/if}
+  </main>
+
+  {#if showHostDrawer && gameState && myPlayerId}
+    <HostDrawer
+      {gameState}
+      {myPlayerId}
+      onClose={() => (showHostDrawer = false)}
+      onUndo={() => {
+        socket?.emit('host:undo', handleAck);
+        showHostDrawer = false;
+      }}
+      onTogglePause={() => socket?.emit('host:togglePause', handleAck)}
+      onToggleMidGameRule={(pluginId, enabled, remainingRounds) =>
+        socket?.emit('host:toggleMidGameRule', { pluginId, enabled, remainingRounds }, handleAck)}
+      onTriggerRandomRule={() => socket?.emit('host:triggerRandomRule', {}, handleAck)}
+      onSelectBoardTheme={(boardThemeId) => updateSettings({ boardThemeId })}
+      onMovePlayer={(playerId, teamId) =>
+        socket?.emit('host:movePlayer', { playerId, teamId }, handleAck)}
+      onKickPlayer={(playerId) => socket?.emit('host:kickPlayer', { playerId }, handleAck)}
+      onTransferHost={(playerId) => {
+        socket?.emit('host:transferHost', { playerId }, handleAck);
+        showHostDrawer = false;
+      }}
+      onResetToLobby={() => {
+        socket?.emit('host:resetToLobby', handleAck);
+        showHostDrawer = false;
+      }}
+    />
+  {/if}
+</div>
+
+<style>
+  .play-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #0f172a;
+    color: #f8fafc;
+  }
+
+  .play-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #1e293b;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .conn-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ef4444;
+  }
+
+  .conn-dot.online {
+    background: #22c55e;
+  }
+
+  .me-badge {
+    font-size: 0.85rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .host-btn {
+    border: 1px solid #f7d117;
+    background: rgba(247, 209, 23, 0.16);
+    color: #fef08a;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.86rem;
+  }
+
+  .error-banner {
+    background: #991b1b;
+    color: #fee2e2;
+    padding: 10px 16px;
+    font-weight: 700;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+
+  .play-main {
+    flex: 1;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    background: #1e293b;
+    border-radius: 18px;
+    padding: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card.center {
+    text-align: center;
+    align-items: center;
+  }
+
+  .join-card form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .join-card input {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 2px solid #334155;
+    background: #0f172a;
+    color: #fff;
+    font-size: 1.05rem;
+  }
+
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+  }
+
+  .muted {
+    color: #94a3b8;
+  }
+
+  .small {
+    font-size: 0.85rem;
+  }
+
+  .btn-primary {
+    border: none;
+    background: linear-gradient(135deg, #d6331b, #ea580c);
+    color: #fff;
+    padding: 13px 18px;
+    border-radius: 14px;
+    font-weight: 900;
+    font-size: 1rem;
+  }
+
+  .btn-primary.big {
+    padding: 16px 20px;
+    font-size: 1.08rem;
+    width: 100%;
+  }
+
+  .btn-secondary {
+    border: 1px solid #475569;
+    background: #334155;
+    color: #fff;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-weight: 700;
+  }
+
+  .btn-undo-inline {
+    border: 2px solid #818cf8;
+    background: #312e81;
+    color: #fff;
+    padding: 11px 16px;
+    border-radius: 12px;
+    font-weight: 800;
+    width: 100%;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mini-action {
+    border: 1px solid #5fb3d9;
+    background: rgba(95, 179, 217, 0.15);
+    color: #bae6fd;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.82rem;
+  }
+
+  .teams-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .team-card {
+    background: #0f172a;
+    border-radius: 14px;
+    border-left: 6px solid #fff;
+    padding: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .team-card.mine {
+    box-shadow: 0 0 0 2px #f7d117;
+  }
+
+  .team-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .team-select-btn {
+    border: none;
+    background: transparent;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    padding: 0;
+    flex: 1;
+    text-align: left;
+  }
+
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .mine-tag {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f7d117;
+    color: #111827;
+    font-weight: 800;
+  }
+
+  .remove-team-btn {
+    border: none;
+    background: rgba(239, 68, 68, 0.25);
+    color: #fecaca;
+    border-radius: 8px;
+    padding: 4px 8px;
+  }
+
+  .team-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .member-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #1e293b;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .field > span {
+    font-weight: 800;
+    font-size: 0.9rem;
+    color: #fde68a;
+  }
+
+  .field select {
+    padding: 11px 12px;
+    border-radius: 10px;
+    background: #0f172a;
+    color: #fff;
+    border: 1px solid #475569;
+    font-size: 0.95rem;
+  }
+
+  .seg-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+    gap: 8px;
+  }
+
+  .seg-btn {
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 10px 8px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.84rem;
+  }
+
+  .seg-btn.active {
+    background: #f7d117;
+    color: #111827;
+    border-color: #f7d117;
+  }
+
+  .check-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toggle-card {
+    text-align: left;
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: #0f172a;
+    border: 2px solid #334155;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .toggle-card.active {
+    border-color: #22c55e;
+    background: rgba(34, 197, 94, 0.14);
+  }
+
+  .toggle-card small {
+    color: #94a3b8;
+    font-size: 0.8rem;
+  }
+
+  .turn-pill {
+    align-self: flex-start;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-weight: 900;
+    font-size: 0.9rem;
+    color: #fff;
+  }
+
+  .mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .mode-btn {
+    padding: 14px 6px;
+    border-radius: 12px;
+    border: 2px solid transparent;
+    font-weight: 800;
+    font-size: 0.88rem;
+    color: #111827;
+  }
+
+  .mode-btn.mode-draw {
+    background: #5fb3d9;
+  }
+  .mode-btn.mode-explain {
+    background: #f7d117;
+  }
+  .mode-btn.mode-mime {
+    background: #e64a33;
+    color: #fff;
+  }
+
+  .mode-btn.selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+    transform: translateY(-2px);
+  }
+
+  .locked-mode {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #0f172a;
+    font-size: 0.95rem;
+  }
+
+  .options-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .option-btn {
+    padding: 16px;
+    border-radius: 14px;
+    border: 2px solid #475569;
+    background: #0f172a;
+    color: #fff;
+    font-size: 1rem;
+    text-align: left;
+  }
+
+  .option-btn:hover {
+    border-color: #f7d117;
+  }
+
+  .secret-card {
+    background: linear-gradient(135deg, #fffdf7, #fef3c7);
+    color: #111827;
+    border-radius: 16px;
+    padding: 20px 16px;
+    text-align: center;
+    border: 3px solid #f7d117;
+  }
+
+  .secret-kicker {
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #92400e;
+  }
+
+  .secret-word {
+    font-size: 2rem;
+    font-weight: 900;
+    margin-top: 6px;
+    line-height: 1.2;
+  }
+
+  .forbidden-hint {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: #991b1b;
+    font-weight: 700;
+  }
+
+  .alert-box {
+    background: linear-gradient(90deg, #b91c1c, #ea580c);
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-weight: 900;
+    text-align: center;
+    font-size: 0.92rem;
+  }
+
+  .rules-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .rule-item {
+    background: rgba(247, 209, 23, 0.14);
+    border: 2px solid rgba(247, 209, 23, 0.65);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    text-align: left;
+    font-size: 0.88rem;
+  }
+
+  .action-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Full-height Drawing Controller */
+  .draw-controller {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: calc(100dvh - 82px);
+    min-height: 440px;
+  }
+
+  .draw-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #1e293b;
+    padding: 10px 14px;
+    border-radius: 14px;
+  }
+
+  .draw-word-chip {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .draw-word-chip small {
+    font-size: 0.68rem;
+    color: #94a3b8;
+    font-weight: 800;
+  }
+
+  .draw-word-chip strong {
+    font-size: 1.15rem;
+    color: #fef08a;
+  }
+
+  .mini-timer {
+    font-size: 1.5rem;
+    font-weight: 900;
+    padding: 4px 12px;
+    border-radius: 10px;
+    background: #0f172a;
+    color: #4ade80;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mini-timer.urgent,
+  .big-timer.urgent {
+    color: #f87171;
+  }
+
+  .draw-canvas-flex {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .judge-bar {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .btn-success {
+    border: none;
+    background: #16a34a;
+    color: #fff;
+    padding: 15px 12px;
+    border-radius: 14px;
+    font-weight: 900;
+    font-size: 1.05rem;
+  }
+
+  .btn-fail {
+    border: none;
+    background: #dc2626;
+    color: #fff;
+    padding: 15px 12px;
+    border-radius: 14px;
+    font-weight: 900;
+    font-size: 1rem;
+  }
+
+  .open-winner-picker {
+    background: #0f172a;
+    border: 2px solid #f7d117;
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .winner-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .team-win-btn {
+    border: none;
+    color: #fff;
+    padding: 14px;
+    border-radius: 12px;
+    font-weight: 900;
+    font-size: 1rem;
+  }
+
+  .round-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mode-pill {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #334155;
+    font-weight: 800;
+  }
+
+  .big-timer {
+    font-size: 2.2rem;
+    font-weight: 900;
+    color: #4ade80;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wait-box {
+    padding: 20px 10px;
+  }
+
+  .big-emoji {
+    font-size: 3.4rem;
+    line-height: 1;
+  }
+
+  .reveal-word {
+    font-size: 2rem;
+    color: #fef08a;
+  }
+
+  .standings-mini {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .standing-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #0f172a;
+  }
+</style>
