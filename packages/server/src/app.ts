@@ -38,7 +38,7 @@ export interface ActivityServerHandle {
 export async function createActivityServer(
   options: ActivityServerOptions = {},
 ): Promise<ActivityServerHandle> {
-  const defaultRoot = path.resolve(__dirname, '../../../..');
+  const defaultRoot = path.resolve(__dirname, '../../..');
   const packsDirs = options.packsDirs ?? [
     process.env.PACKS_DIR || path.join(defaultRoot, 'data/packs'),
     process.env.CUSTOM_PACKS_DIR || path.join(defaultRoot, 'custom-packs'),

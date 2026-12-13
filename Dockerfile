@@ -4,12 +4,12 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Copy workspace manifests first for optimal Docker layer caching
-COPY package.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-RUN npm install
+RUN npm ci
 
 # Copy full source and build shared -> server -> client
 COPY packages ./packages
