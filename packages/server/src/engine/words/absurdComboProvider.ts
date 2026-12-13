@@ -110,14 +110,19 @@ export class AbsurdComboWordProvider implements IWordProviderStrategy {
     _mode: ActivityMode,
     usedIds: Set<string>,
     rng: () => number,
+    options?: { specialOnly?: boolean },
   ): WordCard {
-    const adjList = difficulty === 3 ? ADJECTIVES_EASY : ADJECTIVES_HARD;
+    const isSpecial = Boolean(options?.specialOnly);
+    const effectiveDifficulty: Difficulty = isSpecial ? 5 : difficulty;
+    const adjList = effectiveDifficulty === 3 ? ADJECTIVES_EASY : ADJECTIVES_HARD;
 
     for (let attempt = 0; attempt < 25; attempt++) {
       const adj = adjList[Math.floor(rng() * adjList.length)];
       const noun = NOUNS[Math.floor(rng() * NOUNS.length)];
       const twist =
-        difficulty === 5 ? ` ${EXTRA_TWISTS[Math.floor(rng() * EXTRA_TWISTS.length)]}` : '';
+        effectiveDifficulty === 5
+          ? ` ${EXTRA_TWISTS[Math.floor(rng() * EXTRA_TWISTS.length)]}`
+          : '';
 
       const phrase = `${adj} ${noun}${twist}`;
       const id = `absurd-combo:${phrase}`;
@@ -125,19 +130,21 @@ export class AbsurdComboWordProvider implements IWordProviderStrategy {
         return {
           id,
           word: phrase,
-          difficulty,
-          category: 'Abszurd Kombó',
+          difficulty: effectiveDifficulty,
+          category: isSpecial ? '🚧 S-Kombó' : 'Abszurd Kombó',
           packId: this.meta.id,
+          isSpecialChallenge: isSpecial,
         };
       }
     }
 
     return {
       id: `absurd-combo:fallback-${Date.now()}`,
-      word: 'másnapos űrhajós',
-      difficulty,
-      category: 'Abszurd Kombó',
+      word: 'passzív-agresszív űrhajós a NAV-nál',
+      difficulty: effectiveDifficulty,
+      category: isSpecial ? '🚧 S-Kombó' : 'Abszurd Kombó',
       packId: this.meta.id,
+      isSpecialChallenge: isSpecial,
     };
   }
 }

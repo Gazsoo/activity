@@ -23,6 +23,12 @@ export interface TurnContext {
   option: TurnOption | null;
   settings: GameSettings;
   activeRules: ActiveRuleInstance[];
+  isBarrierChallenge: boolean;
+}
+
+export interface MovementResolution {
+  newPosition: number;
+  stoppedAtBarrier: boolean;
 }
 
 export interface MutableTurnConfig {
@@ -48,6 +54,13 @@ export interface IBoardStrategy {
   readonly meta: BoardStrategyMetadata;
   generateTiles(length: number): BoardTile[];
   getAllowedModesForTile(tile: BoardTile): ActivityMode[];
+  isBarrierTile(tile: BoardTile, settings: GameSettings): boolean;
+  resolveMovement(
+    fromPos: number,
+    delta: number,
+    tiles: BoardTile[],
+    settings: GameSettings,
+  ): MovementResolution;
   getTileLandingEffect(tile: BoardTile, settings: GameSettings): TileLandingEffect;
 }
 
@@ -66,5 +79,6 @@ export interface IWordProviderStrategy {
     mode: ActivityMode,
     usedIds: Set<string>,
     rng: () => number,
+    options?: { specialOnly?: boolean },
   ): WordCard | null;
 }

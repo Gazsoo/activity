@@ -9,7 +9,28 @@ export class TimeAuctionScoringStrategy implements IScoringStrategy {
       'Vállalj kevesebb időt nagyobb jutalomért! 60 mp = +2, 40 mp = +4, 25 mp = +6 pont — hiba esetén -2 lépés!',
   };
 
-  getTurnOptions(_ctx: TurnContext): TurnOption[] {
+  getTurnOptions(ctx: TurnContext): TurnOption[] {
+    if (ctx.isBarrierChallenge) {
+      return [
+        {
+          id: 'barrier-s-45',
+          labelHu: '🚧 S-Feladvány • 45 mp (+4 / -2)',
+          difficulty: 5,
+          durationSec: 45,
+          basePoints: 4,
+          failPenalty: -2,
+        },
+        {
+          id: 'barrier-s-30',
+          labelHu: '🚧 S-Feladvány Extrém • 30 mp (+6 / -2)',
+          difficulty: 5,
+          durationSec: 30,
+          basePoints: 6,
+          failPenalty: -2,
+        },
+      ];
+    }
+
     return [
       {
         id: 'bid-60',

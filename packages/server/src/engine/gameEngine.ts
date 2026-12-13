@@ -133,7 +133,7 @@ export class GameEngine {
       enabledWordPackIds: defaultPacks,
       globalRuleIds: [],
       randomRuleFrequency: 'special-only',
-      specialTileBehavior: 'random-rule',
+      specialTileBehavior: 'barrier',
     };
 
     this.teams = DEFAULT_TEAM_PRESETS.slice(0, 2).map((preset) => ({
@@ -601,23 +601,28 @@ export class GameEngine {
       }
     }
 
-    this.turn.isOpenRound = tileEffect.triggerOpenRound;
+    this.turn.isOpenRound = !this.turn.isBarrierChallenge && tileEffect.triggerOpenRound;
     this.turn.activeRules = this.composeTurnRules(input.mode, turnRolledRules);
 
     this.applyRulesToTurnConfig();
 
-    const card = this.drawWordCard(option.difficulty, input.mode);
+    const card = this.drawWordCard(option.difficulty, input.mode, {
+      specialOnly: this.turn.isBarrierChallenge,
+    });
     this.currentCard = card;
     this.usedWordIds.add(card.id);
     this.turn.cardCategory = card.category;
     this.turn.cardDifficulty = card.difficulty;
-    if (card.isOpenRound) {
+    if (card.isOpenRound && !this.turn.isBarrierChallenge) {
       this.turn.isOpenRound = true;
     }
 
     this.phase = 'PRE_ROUND';
 
-    if (turnRolledRules.length > 0) {
+    if (this.turn.isBarrierChallenge) {
+      this.setToast('🚧 S-SOROMPÓ FELADVÁNY — találd ki az áttöréshez!', 'warning');
+      this.hooks.onSfxCue?.('special');
+    } else if (turnRolledRules.length > 0) {
       const plugin = this.registry.getRulePlugin(turnRolledRules[0].pluginId);
       if (plugin) {
         this.setToast(`Extra szabály ebben a körben: ${plugin.meta.icon} ${plugin.meta.nameHu}!`, 'warning');
@@ -639,7 +644,9 @@ export class GameEngine {
     }
 
     this.pushUndoSnapshot('Előző kártya visszaállítása');
-    const card = this.drawWordCard(this.turn.selectedOption.difficulty, this.turn.selectedMode);
+    const card = this.drawWordCard(this.turn.selectedOption.difficulty, this.turn.selectedMode, {
+      specialOnly: this.turn.isBarrierChallenge,
+    });
     this.currentCard = card;
     this.usedWordIds.add(card.id);
     this.turn.cardCategory = card.category;
@@ -732,18 +739,33 @@ export class GameEngine {
           ? this.teams.find((t) => t.id === input.winningTeamId) ?? activeTeam
           : activeTeam;
 
+      const board = this.registry.getBoardStrategy(this.settings.boardStrategyId);
       const finishIndex = this.tiles.length - 1;
-      winnerTeam.position = Math.min(finishIndex, winnerTeam.position + delta);
+      const move = board.resolveMovement(winnerTeam.position, delta, this.tiles, this.settings);
+      const actualSteps = move.newPosition - winnerTeam.position;
+      const clearedBarrier =
+        this.turn.isBarrierChallenge && winnerTeam.id === activeTeam.id && !move.stoppedAtBarrier;
+
+      winnerTeam.position = move.newPosition;
       winnerTeam.score += delta;
 
       const bonusNote = handicapBonus > 0 ? ` (+${handicapBonus} nehezítés bónusz!)` : '';
+      let reasonHu = `${winnerTeam.name} kitalálta! +${actualSteps} lépés${bonusNote}`;
+      if (move.stoppedAtBarrier) {
+        reasonHu = `🚧 ${winnerTeam.name} megállt az S-sorompónál! Csak egy nehezebb S-feladvánnyal juthat át!`;
+      } else if (clearedBarrier) {
+        reasonHu = `🚧💥 ${winnerTeam.name} áttörte az S-sorompót! +${actualSteps} lépés${bonusNote}`;
+      }
+
       const outcome: TurnOutcome = {
         result: 'success',
         winningTeamId: winnerTeam.id,
-        activeTeamDelta: winnerTeam.id === activeTeam.id ? delta : 0,
-        stealingTeamDelta: winnerTeam.id !== activeTeam.id ? delta : 0,
+        activeTeamDelta: winnerTeam.id === activeTeam.id ? actualSteps : 0,
+        stealingTeamDelta: winnerTeam.id !== activeTeam.id ? actualSteps : 0,
         revealedWord,
-        reasonHu: `${winnerTeam.name} kitalálta! +${delta} lépés${bonusNote}`,
+        reasonHu,
+        stoppedAtBarrier: move.stoppedAtBarrier,
+        clearedBarrier,
       };
       this.turn.lastOutcome = outcome;
 
@@ -754,7 +776,15 @@ export class GameEngine {
         this.setToast(`🏆 ${winnerTeam.name} megnyerte a játékot!`, 'success');
       } else {
         this.phase = 'SCORING';
-        this.hooks.onSfxCue?.('success');
+        if (move.stoppedAtBarrier) {
+          this.hooks.onSfxCue?.('special');
+          this.setToast(`🚧 ${winnerTeam.name} elérte az S-sorompót!`, 'warning');
+        } else if (clearedBarrier) {
+          this.hooks.onSfxCue?.('success');
+          this.setToast(`🚧💥 ${winnerTeam.name} áttörte az S-sorompót!`, 'success');
+        } else {
+          this.hooks.onSfxCue?.('success');
+        }
       }
 
       this.emitState();
@@ -966,6 +996,7 @@ export class GameEngine {
     const board = this.registry.getBoardStrategy(this.settings.boardStrategyId);
     const tile = this.tiles[team.position] ?? this.tiles[0];
     const allowedModes = board.getAllowedModesForTile(tile);
+    const isBarrierChallenge = board.isBarrierTile(tile, this.settings);
 
     const baseCtx: TurnContext = {
       turnNumber: this.turnNumber,
@@ -976,6 +1007,7 @@ export class GameEngine {
       option: null,
       settings: this.settings,
       activeRules: [],
+      isBarrierChallenge,
     };
 
     const scoring = this.registry.getScoringStrategy(this.settings.scoringStrategyId);
@@ -994,6 +1026,7 @@ export class GameEngine {
       availableOptions,
       selectedOption: null,
       isOpenRound: false,
+      isBarrierChallenge,
       activeRules,
       canvasConstraints: { ...DEFAULT_CANVAS_CONSTRAINTS },
       durationSec: availableOptions[0]?.durationSec ?? 60,
@@ -1034,23 +1067,33 @@ export class GameEngine {
     }
 
     let stealingDelta = 0;
+    let stealStoppedAtBarrier = false;
+    const board = this.registry.getBoardStrategy(this.settings.boardStrategyId);
     const finishIndex = this.tiles.length - 1;
     if (stealingTeam) {
-      stealingDelta = Math.max(1, Math.ceil(option.basePoints / 2));
-      stealingTeam.position = Math.min(finishIndex, stealingTeam.position + stealingDelta);
-      stealingTeam.score += stealingDelta;
+      const rawSteal = Math.max(1, Math.ceil(option.basePoints / 2));
+      const move = board.resolveMovement(stealingTeam.position, rawSteal, this.tiles, this.settings);
+      stealingDelta = move.newPosition - stealingTeam.position;
+      stealStoppedAtBarrier = move.stoppedAtBarrier;
+      stealingTeam.position = move.newPosition;
+      stealingTeam.score += rawSteal;
     }
 
     const penaltyText = failDelta < 0 ? ` (${failDelta} büntető lépés)` : '';
+    const barrierFailNote = this.turn?.isBarrierChallenge
+      ? ' Nem sikerült áttörni az S-sorompón!'
+      : '';
+    const stealBarrierNote = stealStoppedAtBarrier ? ' (🚧 megállt az S-sorompónál!)' : '';
     const outcome: TurnOutcome = {
       result: stealingTeam ? 'stolen' : 'fail',
       winningTeamId: stealingTeam ? stealingTeam.id : null,
       activeTeamDelta: failDelta,
       stealingTeamDelta: stealingDelta,
       revealedWord,
+      stoppedAtBarrier: stealStoppedAtBarrier,
       reasonHu: stealingTeam
-        ? `🏴‍☠️ ${stealingTeam.name} elrabolta! +${stealingDelta} lépés${penaltyText}`
-        : `Nem sikerült kitalálni.${penaltyText}`,
+        ? `🏴‍☠️ ${stealingTeam.name} elrabolta! +${stealingDelta} lépés${stealBarrierNote}${penaltyText}`
+        : `Nem sikerült kitalálni.${barrierFailNote}${penaltyText}`,
     };
 
     if (this.turn) {
@@ -1151,7 +1194,11 @@ export class GameEngine {
     return bonus;
   }
 
-  private drawWordCard(difficulty: Difficulty, mode: ActivityMode): WordCard {
+  private drawWordCard(
+    difficulty: Difficulty,
+    mode: ActivityMode,
+    options?: { specialOnly?: boolean },
+  ): WordCard {
     const providers = this.settings.enabledWordPackIds
       .map((id) => this.registry.getWordProvider(id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -1160,16 +1207,17 @@ export class GameEngine {
     const shuffled = [...activeProviders].sort(() => this.rng() - 0.5);
 
     for (const provider of shuffled) {
-      const card = provider.drawCard(difficulty, mode, this.usedWordIds, this.rng);
+      const card = provider.drawCard(difficulty, mode, this.usedWordIds, this.rng, options);
       if (card) return card;
     }
 
     return {
       id: `fallback:${this.now()}`,
-      word: 'halogatás',
+      word: options?.specialOnly ? 'imposztor-szindróma' : 'halogatás',
       difficulty,
-      category: 'Alap',
+      category: options?.specialOnly ? '🚧 S-Feladvány' : 'Alap',
       packId: 'fallback',
+      isSpecialChallenge: Boolean(options?.specialOnly),
     };
   }
 
@@ -1185,6 +1233,7 @@ export class GameEngine {
       option: this.turn?.selectedOption ?? null,
       settings: this.settings,
       activeRules: this.turn?.activeRules ?? [],
+      isBarrierChallenge: this.turn?.isBarrierChallenge ?? false,
     };
   }
 

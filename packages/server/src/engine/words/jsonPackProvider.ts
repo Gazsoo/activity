@@ -18,6 +18,7 @@ interface IndexedWordEntry {
   modes?: ActivityMode[];
   forbiddenWords?: string[];
   openRound?: boolean;
+  specialChallenge?: boolean;
 }
 
 export class JsonWordPackProvider implements IWordProviderStrategy {
@@ -39,6 +40,7 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       modes: entry.modes,
       forbiddenWords: entry.forbiddenWords,
       openRound: entry.openRound,
+      specialChallenge: entry.specialChallenge,
     }));
   }
 
@@ -47,13 +49,35 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
     mode: ActivityMode,
     usedIds: Set<string>,
     rng: () => number,
+    options?: { specialOnly?: boolean },
   ): WordCard | null {
     const modeMatches = (e: IndexedWordEntry) => !e.modes || e.modes.includes(mode);
 
-    // 1. Exact difficulty + mode + unused
-    let pool = this.entries.filter(
-      (e) => e.difficulty === difficulty && modeMatches(e) && !usedIds.has(e.id),
-    );
+    let pool: IndexedWordEntry[] = [];
+
+    if (options?.specialOnly) {
+      // 1. Dedicated S-labeled harder challenges (unused, mode-matched)
+      pool = this.entries.filter(
+        (e) => e.specialChallenge && modeMatches(e) && !usedIds.has(e.id),
+      );
+      // 2. Fallback to hardest difficulty-5 unused cards
+      if (pool.length === 0) {
+        pool = this.entries.filter(
+          (e) => e.difficulty === 5 && modeMatches(e) && !usedIds.has(e.id),
+        );
+      }
+      // 3. Exhausted -> allow reusing S-labeled challenges
+      if (pool.length === 0) {
+        pool = this.entries.filter((e) => e.specialChallenge && modeMatches(e));
+      }
+    }
+
+    // Standard selection: 1. Exact difficulty + mode + unused
+    if (pool.length === 0) {
+      pool = this.entries.filter(
+        (e) => e.difficulty === difficulty && modeMatches(e) && !usedIds.has(e.id),
+      );
+    }
 
     // 2. Any difficulty + mode + unused
     if (pool.length === 0) {
@@ -85,6 +109,7 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       packId: this.meta.id,
       forbiddenWords: picked.forbiddenWords,
       isOpenRound: picked.openRound,
+      isSpecialChallenge: Boolean(picked.specialChallenge || options?.specialOnly),
     };
   }
 }

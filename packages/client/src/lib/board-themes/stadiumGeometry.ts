@@ -8,6 +8,16 @@ export interface StadiumPoint {
   outwardDeg: number;
 }
 
+export interface BarrierArrowGeometry {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  badgeX: number;
+  badgeY: number;
+  angleDeg: number;
+}
+
 export interface TileGeometry {
   index: number;
   cellPath: string;
@@ -15,6 +25,7 @@ export interface TileGeometry {
   center: StadiumPoint;
   iconAnchor: StadiumPoint;
   pawnAnchor: StadiumPoint;
+  barrierArrow: BarrierArrowGeometry;
 }
 
 export const BOARD_VIEWBOX = {
@@ -148,6 +159,12 @@ export function buildStadiumTileGeometries(tileCount: number): TileGeometry[] {
     const wTip = sampleStadium(tMid, rWedgeTip);
     const wedgePath = `M ${fmt(wLeft.x)} ${fmt(wLeft.y)} L ${fmt(wTip.x)} ${fmt(wTip.y)} L ${fmt(wRight.x)} ${fmt(wRight.y)} Z`;
 
+    // Iconic Activity Professional purple S barrier arrow cutting across the exit edge
+    const bOuter = sampleStadium(t1, rOuter + 24);
+    const bInner = sampleStadium(t1, rInner - 52);
+    const bBadge = sampleStadium(t1, rInner - 82);
+    const angleDeg = (Math.atan2(bInner.y - bOuter.y, bInner.x - bOuter.x) * 180) / Math.PI;
+
     list.push({
       index: i,
       cellPath: cellCommands.join(' '),
@@ -155,6 +172,15 @@ export function buildStadiumTileGeometries(tileCount: number): TileGeometry[] {
       center: sampleStadium(tMid, R_MID),
       iconAnchor: sampleStadium(tMid, rIcon),
       pawnAnchor: sampleStadium(tMid, rPawn),
+      barrierArrow: {
+        x1: bOuter.x,
+        y1: bOuter.y,
+        x2: bInner.x,
+        y2: bInner.y,
+        badgeX: bBadge.x,
+        badgeY: bBadge.y,
+        angleDeg,
+      },
     });
   }
 

@@ -23,7 +23,7 @@ export type TileType =
 
 export type RandomRuleFrequency = 'off' | 'special-only' | 'every-round';
 
-export type SpecialTileBehavior = 'random-rule' | 'open-round';
+export type SpecialTileBehavior = 'barrier' | 'random-rule' | 'open-round';
 
 export type BoardThemeId = 'classic-professional' | string;
 
@@ -37,6 +37,7 @@ export interface BoardTile {
   index: number;
   type: TileType;
   label?: string;
+  isBarrier?: boolean;
 }
 
 export interface CanvasConstraints {
@@ -150,6 +151,7 @@ export interface WordCard {
   packId: string;
   forbiddenWords?: string[];
   isOpenRound?: boolean;
+  isSpecialChallenge?: boolean;
 }
 
 export interface TurnOutcome {
@@ -159,6 +161,8 @@ export interface TurnOutcome {
   stealingTeamDelta: number;
   revealedWord: string;
   reasonHu: string;
+  stoppedAtBarrier?: boolean;
+  clearedBarrier?: boolean;
 }
 
 export interface PublicTurnState {
@@ -172,6 +176,7 @@ export interface PublicTurnState {
   availableOptions: TurnOption[];
   selectedOption: TurnOption | null;
   isOpenRound: boolean;
+  isBarrierChallenge: boolean;
   activeRules: ActiveRuleInstance[];
   canvasConstraints: CanvasConstraints;
   durationSec: number;

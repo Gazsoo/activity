@@ -1,5 +1,5 @@
 import type { ActivityMode, BoardTile, GameSettings, TileType } from '@activity/shared';
-import type { IBoardStrategy, TileLandingEffect } from '../strategies.js';
+import type { IBoardStrategy, MovementResolution, TileLandingEffect } from '../strategies.js';
 
 const MODE_CYCLE: TileType[] = ['draw', 'explain', 'mime'];
 
@@ -8,7 +8,8 @@ const MODE_CYCLE: TileType[] = ['draw', 'explain', 'mime'];
  * - Tile 0: START
  * - Tiles 1-2: Green Free-Choice spaces (choose any mode)
  * - Repeating Blue (Rajzolás), Yellow (Körülírás), Red (Mutogatás) spaces
- * - Gold "S" Special spaces distributed cleanly around the loop
+ * - Gold "S" Barrier spaces with purple arrow lines that halt movement until
+ *   the team solves a harder S-labeled challenge!
  * - Final tile: CÉL (Finish)
  */
 export class ClassicOvalBoardStrategy implements IBoardStrategy {
@@ -16,15 +17,26 @@ export class ClassicOvalBoardStrategy implements IBoardStrategy {
     id: 'classic-oval',
     nameHu: 'Klasszikus Activity pálya',
     descriptionHu:
-      'Hagyományos ovális pálya START és CÉL mezővel, zöld szabad választással és speciális S mezőkkel.',
+      'Hagyományos ovális pálya START és CÉL mezővel, zöld szabad választással és S-sorompókkal.',
   };
 
   generateTiles(length: number): BoardTile[] {
     const clampedLength = Math.max(16, Math.min(72, Math.round(length)));
     const tiles: BoardTile[] = [];
 
-    // Place special 'S' tiles at pleasing intervals (around every 7th tile after the start zone)
-    const specialStep = Math.max(6, Math.floor((clampedLength - 4) / 5));
+    // Place iconic S barrier lines authentically around the loop:
+    // 1 barrier on short boards (<32), 2 on classic boards (32-49), 3 on marathon boards (50+)
+    const barrierIndices = new Set<number>();
+    if (clampedLength < 32) {
+      barrierIndices.add(Math.round(clampedLength * 0.6));
+    } else if (clampedLength < 50) {
+      barrierIndices.add(Math.round(clampedLength * 0.38)); // bottom-right curve (classic S tile)
+      barrierIndices.add(Math.round(clampedLength * 0.69)); // bottom-left curve (purple S arrow!)
+    } else {
+      barrierIndices.add(Math.round(clampedLength * 0.28));
+      barrierIndices.add(Math.round(clampedLength * 0.55));
+      barrierIndices.add(Math.round(clampedLength * 0.78));
+    }
 
     let modeCounter = 0;
     for (let i = 0; i < clampedLength; i++) {
@@ -41,9 +53,8 @@ export class ClassicOvalBoardStrategy implements IBoardStrategy {
         continue;
       }
 
-      const isSpecial = i >= 6 && i < clampedLength - 3 && (i - 2) % specialStep === 0;
-      if (isSpecial) {
-        tiles.push({ index: i, type: 'special', label: 'S' });
+      if (barrierIndices.has(i)) {
+        tiles.push({ index: i, type: 'special', label: 'S', isBarrier: true });
         continue;
       }
 
@@ -72,9 +83,57 @@ export class ClassicOvalBoardStrategy implements IBoardStrategy {
     }
   }
 
+  isBarrierTile(tile: BoardTile, settings: GameSettings): boolean {
+    return Boolean(tile.isBarrier && settings.specialTileBehavior === 'barrier');
+  }
+
+  resolveMovement(
+    fromPos: number,
+    delta: number,
+    tiles: BoardTile[],
+    settings: GameSettings,
+  ): MovementResolution {
+    const finishIndex = Math.max(0, tiles.length - 1);
+    if (delta <= 0) {
+      return {
+        newPosition: Math.max(0, fromPos + delta),
+        stoppedAtBarrier: false,
+      };
+    }
+
+    const rawTarget = Math.min(finishIndex, fromPos + delta);
+
+    // Authentic Activity Professional rule: a team cannot cross an S barrier arrow line
+    // in a single move; they halt ON the S tile and must clear an S-labeled harder challenge
+    // on their next turn to cross over it.
+    if (settings.specialTileBehavior === 'barrier') {
+      for (let idx = fromPos + 1; idx <= rawTarget; idx++) {
+        if (tiles[idx]?.isBarrier) {
+          return {
+            newPosition: idx,
+            stoppedAtBarrier: true,
+          };
+        }
+      }
+    }
+
+    return {
+      newPosition: rawTarget,
+      stoppedAtBarrier: false,
+    };
+  }
+
   getTileLandingEffect(tile: BoardTile, settings: GameSettings): TileLandingEffect {
     if (tile.type !== 'special') {
       return { triggerRandomRule: false, triggerOpenRound: false };
+    }
+
+    if (settings.specialTileBehavior === 'barrier') {
+      return {
+        triggerRandomRule: false,
+        triggerOpenRound: false,
+        bannerHu: '🚧 S-SOROMPÓ! Oldj meg egy nehezebb S-feladványt az átjutáshoz!',
+      };
     }
 
     if (settings.specialTileBehavior === 'open-round') {

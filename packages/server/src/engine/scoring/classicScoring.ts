@@ -8,7 +8,20 @@ export class ClassicScoringStrategy implements IScoringStrategy {
     descriptionHu: '60 másodperc minden szóra, 3–5 pontos nehézségi szinttel és büntetőpont nélkül.',
   };
 
-  getTurnOptions(_ctx: TurnContext): TurnOption[] {
+  getTurnOptions(ctx: TurnContext): TurnOption[] {
+    if (ctx.isBarrierChallenge) {
+      return [
+        {
+          id: 'barrier-s',
+          labelHu: '🚧 S-Feladvány • Sorompó áttörés (+5 lépés • 60 mp)',
+          difficulty: 5,
+          durationSec: 60,
+          basePoints: 5,
+          failPenalty: 0,
+        },
+      ];
+    }
+
     return [
       {
         id: 'classic-3',

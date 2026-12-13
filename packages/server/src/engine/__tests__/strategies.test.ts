@@ -51,6 +51,7 @@ function mockContext(overrides: Partial<TurnContext> = {}): TurnContext {
     option: null,
     settings: mockSettings(),
     activeRules: [],
+    isBarrierChallenge: false,
     ...overrides,
   };
 }
@@ -111,15 +112,45 @@ describe('ClassicOvalBoardStrategy', () => {
     ]);
   });
 
-  it('respects specialTileBehavior on S tiles', () => {
+  it('respects specialTileBehavior on S tiles and enforces barrier movement clamping', () => {
     const board = new ClassicOvalBoardStrategy();
-    const sTile = { index: 10, type: 'special' as const, label: 'S' };
+    const tiles = board.generateTiles(24);
+    const barrierTile = tiles.find((t) => t.isBarrier)!;
+    expect(barrierTile).toBeDefined();
 
-    expect(board.getTileLandingEffect(sTile, mockSettings({ specialTileBehavior: 'random-rule' })))
-      .toMatchObject({ triggerRandomRule: true, triggerOpenRound: false });
+    // Moving across the barrier stops squarely ON the barrier tile
+    const halted = board.resolveMovement(
+      barrierTile.index - 2,
+      5,
+      tiles,
+      mockSettings({ specialTileBehavior: 'barrier' }),
+    );
+    expect(halted).toEqual({ newPosition: barrierTile.index, stoppedAtBarrier: true });
 
-    expect(board.getTileLandingEffect(sTile, mockSettings({ specialTileBehavior: 'open-round' })))
-      .toMatchObject({ triggerRandomRule: false, triggerOpenRound: true });
+    // Once standing ON the barrier tile, winning breaks cleanly past it
+    const cleared = board.resolveMovement(
+      barrierTile.index,
+      5,
+      tiles,
+      mockSettings({ specialTileBehavior: 'barrier' }),
+    );
+    expect(cleared).toEqual({ newPosition: barrierTile.index + 5, stoppedAtBarrier: false });
+
+    expect(
+      board.getTileLandingEffect(barrierTile, mockSettings({ specialTileBehavior: 'random-rule' })),
+    ).toMatchObject({ triggerRandomRule: true, triggerOpenRound: false });
+
+    expect(
+      board.getTileLandingEffect(barrierTile, mockSettings({ specialTileBehavior: 'open-round' })),
+    ).toMatchObject({ triggerRandomRule: false, triggerOpenRound: true });
+  });
+
+  it('ClassicScoringStrategy forces harder S challenge when on an active barrier', () => {
+    const strategy = new ClassicScoringStrategy();
+    const options = strategy.getTurnOptions(mockContext({ isBarrierChallenge: true }));
+    expect(options).toHaveLength(1);
+    expect(options[0].difficulty).toBe(5);
+    expect(options[0].id).toBe('barrier-s');
   });
 });
 

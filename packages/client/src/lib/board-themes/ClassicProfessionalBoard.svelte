@@ -13,6 +13,7 @@
     activeTeamIndex: number;
     highlightedTileIndex?: number | null;
     compactCenter?: boolean;
+    showBarriers?: boolean;
   }
 
   let {
@@ -21,6 +22,7 @@
     activeTeamIndex,
     highlightedTileIndex = null,
     compactCenter = false,
+    showBarriers = true,
   }: Props = $props();
 
   const geometries = $derived(buildStadiumTileGeometries(Math.max(16, tiles.length)));
@@ -259,13 +261,6 @@
       <text x="600" y="295" text-anchor="middle" class="logo-main">ACTIVITY</text>
       <text x="720" y="340" text-anchor="middle" class="logo-sub">hardcore</text>
 
-      <!-- Iconic Center Left 'S' Badge -->
-      <g transform="translate(310, 465)">
-        <circle cx="0" cy="0" r="30" fill="#a82311" stroke="#f7d117" stroke-width="2.5" opacity="0.7" />
-        <text x="0" y="3" text-anchor="middle" dominant-baseline="central" class="center-s-icon">S</text>
-        <text x="0" y="45" text-anchor="middle" class="center-s-caption">SPECIÁLIS</text>
-      </g>
-
       <!-- Iconic Bottom-Right 3-Card Mode Legend -->
       <g transform="translate(760, 405)">
         <!-- Draw -->
@@ -284,6 +279,58 @@
         <text x="52" y="111" class="legend-text">MUTOGATÁS</text>
       </g>
     </g>
+  {/if}
+
+  <!-- Authentic Purple S Barrier Arrow Lines (drawn across the exit edge of each S barrier tile) -->
+  {#if showBarriers}
+    {#each tiles as tile, i (tile.index)}
+      {@const geo = geometries[i]}
+      {#if tile.isBarrier && geo}
+        {@const b = geo.barrierArrow}
+        <g class="barrier-arrow-group">
+          <!-- High-contrast white backing line so barrier cuts visibly across white track -->
+          <line
+            x1={b.x1}
+            y1={b.y1}
+            x2={b.x2}
+            y2={b.y2}
+            stroke="#ffffff"
+            stroke-width="11"
+            stroke-linecap="round"
+          />
+          <!-- Iconic Activity Professional plum-purple barrier shaft -->
+          <line
+            x1={b.x1}
+            y1={b.y1}
+            x2={b.x2}
+            y2={b.y2}
+            stroke="#6b1d5f"
+            stroke-width="6.5"
+            stroke-linecap="round"
+          />
+          <!-- Sharp Arrowhead pointing inward to the S emblem -->
+          <polygon
+            points="10,0 -10,-9 -6,0 -10,9"
+            fill="#6b1d5f"
+            stroke="#ffffff"
+            stroke-width="1.5"
+            transform="translate({b.x2}, {b.y2}) rotate({b.angleDeg})"
+          />
+          <!-- Golden-Teal S Emblem at the Arrow Tip -->
+          {#if !compactCenter}
+            <text
+              x={b.badgeX}
+              y={b.badgeY}
+              text-anchor="middle"
+              dominant-baseline="central"
+              class="center-s-icon"
+            >
+              S
+            </text>
+          {/if}
+        </g>
+      {/if}
+    {/each}
   {/if}
 
   <!-- Animated Team Pawns -->
@@ -368,13 +415,6 @@
     stroke: #0e7490;
     stroke-width: 4px;
     paint-order: stroke;
-  }
-
-  .center-s-caption {
-    font-size: 13px;
-    font-weight: 800;
-    fill: #fde68a;
-    letter-spacing: 1.5px;
   }
 
   .legend-text {

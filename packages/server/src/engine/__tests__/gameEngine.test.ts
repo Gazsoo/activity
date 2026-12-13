@@ -184,36 +184,83 @@ describe('GameEngine', () => {
     expect(state.turn?.lastOutcome?.result).toBe('stolen');
   });
 
-  it('declares GAME_OVER when a team reaches the CÉL finish tile', () => {
+  it('halts a team at an S barrier line until they solve a harder S challenge, then allows winning at CÉL', () => {
     const { engine, p1 } = createTestGame();
     enginesToCleanup.push(engine);
 
-    engine.updateSettings(p1.playerId, { boardLength: 16 });
+    engine.updateSettings(p1.playerId, {
+      boardLength: 16,
+      specialTileBehavior: 'barrier',
+    });
     engine.startGame(p1.playerId);
 
-    // Finish index is 15 -> 3 x 5-point turns wins
-    for (let round = 0; round < 3; round++) {
-      const state = engine.getPublicState();
-      const mode = state.turn!.allowedModes[0];
-      engine.selectTurnSetup(p1.playerId, { mode, optionId: 'classic-5' });
-      engine.startRound(p1.playerId);
-      engine.judgeRound(p1.playerId, { result: 'success' });
+    const barrierIndex = engine.getPublicState().tiles.findIndex((t) => t.isBarrier);
+    expect(barrierIndex).toBe(10); // round(16 * 0.6) = 10
 
-      if (round < 2) {
-        engine.nextTurn(p1.playerId);
-        // Team 2 fails quickly to hand turn back
-        const t2Mode = engine.getPublicState().turn!.allowedModes[0];
-        engine.selectTurnSetup(p1.playerId, { mode: t2Mode, optionId: 'classic-3' });
-        engine.startRound(p1.playerId);
-        engine.judgeRound(p1.playerId, { result: 'fail' });
-        engine.nextTurn(p1.playerId);
-      }
-    }
+    const handBackFromTeam2 = () => {
+      const t2Mode = engine.getPublicState().turn!.allowedModes[0];
+      engine.selectTurnSetup(p1.playerId, { mode: t2Mode, optionId: 'classic-3' });
+      engine.startRound(p1.playerId);
+      engine.judgeRound(p1.playerId, { result: 'fail' });
+      engine.nextTurn(p1.playerId);
+    };
+
+    // Turn 1: Team Red moves 0 -> 5
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'classic-5' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    expect(engine.getPublicState().teams[0].position).toBe(5);
+    engine.nextTurn(p1.playerId);
+    handBackFromTeam2();
+
+    // Turn 2: Team Red moves 5 -> 9 (4 pts)
+    let state = engine.getPublicState();
+    engine.selectTurnSetup(p1.playerId, { mode: state.turn!.allowedModes[0], optionId: 'classic-4' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    expect(engine.getPublicState().teams[0].position).toBe(9);
+    engine.nextTurn(p1.playerId);
+    handBackFromTeam2();
+
+    // Turn 3: Team Red earns +5 from tile 9 (would be 14), but MUST HALT at S barrier tile 10!
+    state = engine.getPublicState();
+    engine.selectTurnSetup(p1.playerId, { mode: state.turn!.allowedModes[0], optionId: 'classic-5' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
+    state = engine.getPublicState();
+    expect(state.teams[0].position).toBe(barrierIndex);
+    expect(state.turn?.lastOutcome?.stoppedAtBarrier).toBe(true);
+    engine.nextTurn(p1.playerId);
+    handBackFromTeam2();
+
+    // Turn 4: Team Red is ON the S barrier -> MUST solve harder S challenge!
+    state = engine.getPublicState();
+    expect(state.turn?.isBarrierChallenge).toBe(true);
+    expect(state.turn?.availableOptions).toHaveLength(1);
+    expect(state.turn?.availableOptions[0].id).toBe('barrier-s');
+    expect(state.turn?.availableOptions[0].difficulty).toBe(5);
+
+    // If Team Red FAILS the S challenge, they remain stuck at the S barrier (10)
+    engine.selectTurnSetup(p1.playerId, { mode: 'draw', optionId: 'barrier-s' });
+    expect(engine.getPrivateStateForPlayer(p1.playerId).card?.isSpecialChallenge).toBe(true);
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'fail' });
+    expect(engine.getPublicState().teams[0].position).toBe(barrierIndex);
+    engine.nextTurn(p1.playerId);
+    handBackFromTeam2();
+
+    // Turn 5: Still on S barrier -> succeed -> breaks through 10 + 5 = 15 (CÉL = GAME_OVER!)
+    state = engine.getPublicState();
+    expect(state.turn?.isBarrierChallenge).toBe(true);
+    engine.selectTurnSetup(p1.playerId, { mode: 'explain', optionId: 'barrier-s' });
+    engine.startRound(p1.playerId);
+    engine.judgeRound(p1.playerId, { result: 'success' });
 
     const finalState = engine.getPublicState();
     expect(finalState.phase).toBe('GAME_OVER');
     expect(finalState.winnerTeamId).toBe('team-red');
     expect(finalState.teams[0].position).toBe(15);
+    expect(finalState.turn?.lastOutcome?.clearedBarrier).toBe(true);
   });
 
   it('respects whiteboard drawingMedium by disabling screen canvas strokes and digital-only rules', () => {

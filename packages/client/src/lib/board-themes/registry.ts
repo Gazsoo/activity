@@ -8,6 +8,7 @@ export interface BoardRendererProps {
   activeTeamIndex: number;
   highlightedTileIndex?: number | null;
   compactCenter?: boolean;
+  showBarriers?: boolean;
 }
 
 export interface BoardThemeDefinition {

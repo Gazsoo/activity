@@ -42,7 +42,7 @@ export const UpdateSettingsSchema = z.object({
   enabledWordPackIds: z.array(z.string().min(1)).min(1).optional(),
   globalRuleIds: z.array(z.string().min(1)).optional(),
   randomRuleFrequency: z.enum(['off', 'special-only', 'every-round']).optional(),
-  specialTileBehavior: z.enum(['random-rule', 'open-round']).optional(),
+  specialTileBehavior: z.enum(['barrier', 'random-rule', 'open-round']).optional(),
 });
 
 export const ToggleMidGameRuleSchema = z.object({
@@ -105,6 +105,7 @@ export const WordPackEntrySchema = z.object({
   modes: z.array(ActivityModeSchema).min(1).optional(),
   forbiddenWords: z.array(z.string().trim().min(1)).optional(),
   openRound: z.boolean().optional(),
+  specialChallenge: z.boolean().optional(),
 });
 
 export const WordPackFileSchema = z.object({

@@ -256,6 +256,7 @@
             activeTeamIndex={gameState.activeTeamIndex}
             highlightedTileIndex={gameState.turn?.tileIndex ?? null}
             compactCenter={isOverlayCenterActive || gameState.phase === 'LOBBY'}
+            showBarriers={gameState.settings.specialTileBehavior === 'barrier'}
           />
         {/if}
 
@@ -347,6 +348,12 @@
                 Előadó: <strong>{activePerformer?.name ?? '—'}</strong>
               </div>
 
+              {#if gameState.turn?.isBarrierChallenge}
+                <div class="barrier-banner">
+                  🚧 S-SOROMPÓ! Csak nehezebb S-feladvánnyal juthatsz át a vonalon!
+                </div>
+              {/if}
+
               {#if gameState.phase === 'TURN_SETUP'}
                 <div class="turn-hint">
                   {#if gameState.turn?.allowedModes.length === 1}
@@ -436,6 +443,10 @@
                 {/if}
               </div>
 
+              {#if gameState.turn.isBarrierChallenge}
+                <div class="barrier-banner compact">🚧 S-SOROMPÓ!</div>
+              {/if}
+
               {#if gameState.turn.isOpenRound}
                 <div class="open-round-banner compact">🔥 NYÍLT KÖR!</div>
               {/if}
@@ -478,6 +489,9 @@
                       ? '🗣️ KÖRÜLÍRÁS'
                       : '🎭 MUTOGATÁS'}
                 </span>
+                {#if gameState.turn.isBarrierChallenge}
+                  <span class="barrier-banner inline">🚧 S-SOROMPÓ FELADVÁNY!</span>
+                {/if}
                 {#if gameState.turn.isOpenRound}
                   <span class="open-round-banner inline">🔥 NYÍLT KÖR — MINDENKI TIPPEL!</span>
                 {/if}
@@ -977,6 +991,29 @@
   .open-round-banner.inline {
     margin: 0;
     font-size: 1.05rem;
+  }
+
+  .barrier-banner {
+    margin: 8px auto;
+    padding: 9px 18px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #581c87, #9333ea);
+    border: 2px solid #f7d117;
+    color: #fef08a;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+  }
+
+  .barrier-banner.compact {
+    font-size: 0.92rem;
+    text-align: center;
+    margin: 0;
+    width: 100%;
+  }
+
+  .barrier-banner.inline {
+    margin: 0;
+    font-size: 1.02rem;
   }
 
   .active-rules-callout {

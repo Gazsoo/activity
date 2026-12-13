@@ -498,8 +498,16 @@
           </div>
 
           <div class="field">
-            <span>„S” speciális mező hatása</span>
+            <span>„S” mező & nyíl hatása</span>
             <div class="seg-row">
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={gameState.settings.specialTileBehavior === 'barrier'}
+                onclick={() => updateSettings({ specialTileBehavior: 'barrier' })}
+              >
+                🚧 S-Sorompó (Eredeti)
+              </button>
               <button
                 type="button"
                 class="seg-btn"
@@ -564,6 +572,13 @@
         {#if canControlTurn}
           <h2>{isMyTurn ? 'Te jössz!' : `Választás (${activePerformer?.name} helyett)`}</h2>
 
+          {#if gameState.turn.isBarrierChallenge}
+            <div class="barrier-alert">
+              🚧 <strong>S-SOROMPÓ!</strong> Nem léphetsz át a vonalon, amíg meg nem oldasz egy
+              nehezebb S-feladványt!
+            </div>
+          {/if}
+
           {#if gameState.turn.allowedModes.length > 1}
             <div class="field">
               <span>Válassz játékmódot (Szabad mező!)</span>
@@ -618,8 +633,10 @@
         </div>
 
         {#if isMyTurn && privateState.card}
-          <div class="secret-card">
-            <span class="secret-kicker">TITKOS FELADVÁNY • {privateState.card.category}</span>
+          <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
+            <span class="secret-kicker">
+              {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : 'TITKOS FELADVÁNY • '}{privateState.card.category}
+            </span>
             <div class="secret-word">{privateState.card.word}</div>
             {#if privateState.card.forbiddenWords && privateState.card.forbiddenWords.length > 0}
               <div class="forbidden-hint">
@@ -757,8 +774,10 @@
           {/if}
 
           {#if isMyTurn && privateState.card}
-            <div class="secret-card">
-              <span class="secret-kicker">{privateState.card.category}</span>
+            <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
+              <span class="secret-kicker">
+                {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : ''}{privateState.card.category}
+              </span>
               <div class="secret-word">{privateState.card.word}</div>
             </div>
           {:else}
@@ -1375,6 +1394,21 @@
     font-weight: 900;
     text-align: center;
     font-size: 0.92rem;
+  }
+
+  .barrier-alert {
+    background: linear-gradient(135deg, #581c87, #7e22ce);
+    border: 2px solid #f7d117;
+    color: #fef08a;
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+
+  .secret-card.barrier-card {
+    border-color: #9333ea;
+    box-shadow: 0 0 0 3px rgba(247, 209, 23, 0.55);
   }
 
   .rules-box {
