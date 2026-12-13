@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DrawingMedium, PublicGameState } from '@activity/shared';
   import { BOARD_THEMES } from '../../lib/board-themes/registry.js';
+  import AppIcon from '../ui/AppIcon.svelte';
 
   interface Props {
     gameState: PublicGameState;
@@ -40,14 +41,16 @@
 <div class="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Host vezérlőpult">
   <div class="drawer-panel">
     <div class="drawer-header">
-      <h2>👑 Host Vezérlőpult</h2>
-      <button type="button" class="close-btn" onclick={onClose}>✕</button>
+      <h2 class="inline-title"><AppIcon name="crown" size={20} color="#f7d117" /> Host Vezérlőpult</h2>
+      <button type="button" class="close-btn" aria-label="Bezárás" onclick={onClose}>
+        <AppIcon name="x" size={18} weight="bold" />
+      </button>
     </div>
 
     <div class="drawer-scroll">
       <!-- Undo / Rollback Section -->
       <section class="drawer-section">
-        <h3>↩️ Visszalépés (Félreértés esetén)</h3>
+        <h3 class="inline-title"><AppIcon name="undo" size={17} /> Visszalépés (Félreértés esetén)</h3>
         <p class="section-hint">
           Visszaállítja a bábuk pozícióját, a pontszámokat és a kör állapotát az előző lépésre.
         </p>
@@ -57,18 +60,24 @@
           disabled={!gameState.undo.canUndo}
           onclick={onUndo}
         >
-          {#if gameState.undo.canUndo}
-            ↩️ Visszalépés ({gameState.undo.count}) — {gameState.undo.lastLabelHu}
-          {:else}
-            Nincs visszavonható lépés
-          {/if}
+          <AppIcon name="undo" size={18} weight="bold" />
+          <span>
+            {#if gameState.undo.canUndo}
+              Visszalépés ({gameState.undo.count}) — {gameState.undo.lastLabelHu}
+            {:else}
+              Nincs visszavonható lépés
+            {/if}
+          </span>
         </button>
 
         {#if gameState.phase === 'ROUND_ACTIVE'}
-          <button type="button" class="btn-secondary" onclick={onTogglePause}>
-            {gameState.turn?.pausedRemainingMs !== null
-              ? '▶️ Időzítő folytatása'
-              : '⏸ Időzítő szüneteltetése'}
+          <button type="button" class="btn-secondary inline-btn" onclick={onTogglePause}>
+            <AppIcon name={gameState.turn?.pausedRemainingMs !== null ? 'play' : 'pause'} size={18} />
+            <span>
+              {gameState.turn?.pausedRemainingMs !== null
+                ? 'Időzítő folytatása'
+                : 'Időzítő szüneteltetése'}
+            </span>
           </button>
         {/if}
       </section>
@@ -76,9 +85,10 @@
       <!-- Mid-Game Extra Rules Section -->
       <section class="drawer-section">
         <div class="section-row">
-          <h3>⚡ Szabályok játék közben</h3>
+          <h3 class="inline-title"><AppIcon name="lightning" size={17} /> Szabályok játék közben</h3>
           <button type="button" class="btn-chaos" onclick={onTriggerRandomRule}>
-            🎲 Véletlen nehezítés
+            <AppIcon name="dice" size={15} />
+            <span>Véletlen nehezítés</span>
           </button>
         </div>
         <p class="section-hint">
@@ -94,7 +104,10 @@
             {@const isGlobal = gameState.settings.globalRuleIds.includes(plugin.id)}
             <div class="rule-row" class:active={isMidActive || isGlobal}>
               <div class="rule-info">
-                <strong>{plugin.icon} {plugin.nameHu}</strong>
+                <strong class="inline-title">
+                  <AppIcon name={plugin.icon} size={17} color="#fde68a" />
+                  {plugin.nameHu}
+                </strong>
                 <span>{plugin.shortDescHu}</span>
                 {#if isGlobal}
                   <em class="tag-global">Globálisan aktív</em>
@@ -136,7 +149,7 @@
 
       <!-- Drawing Medium Switcher -->
       <section class="drawer-section">
-        <h3>🖊️ Rajzolás módja</h3>
+        <h3 class="inline-title"><AppIcon name="draw" size={17} /> Rajzolás módja</h3>
         <div class="medium-row">
           <button
             type="button"
@@ -144,7 +157,7 @@
             class:selected={gameState.settings.drawingMedium === 'screen'}
             onclick={() => onSelectDrawingMedium('screen')}
           >
-            <strong>📱 Telefon képernyő</strong>
+            <strong class="inline-title"><AppIcon name="phone" size={17} /> Telefon képernyő</strong>
             <span>Élő rajzolás a TV-re</span>
           </button>
           <button
@@ -153,7 +166,7 @@
             class:selected={gameState.settings.drawingMedium === 'whiteboard'}
             onclick={() => onSelectDrawingMedium('whiteboard')}
           >
-            <strong>🖊️ Fizikai tábla</strong>
+            <strong class="inline-title"><AppIcon name="whiteboard" size={17} /> Fizikai tábla</strong>
             <span>Whiteboard / papír használata</span>
           </button>
         </div>
@@ -161,7 +174,7 @@
 
       <!-- Board Theme Switcher (Ready for Modern Theme later!) -->
       <section class="drawer-section">
-        <h3>🎨 TV Tábla kinézet</h3>
+        <h3 class="inline-title"><AppIcon name="palette" size={17} /> TV Tábla kinézet</h3>
         <div class="theme-list">
           {#each BOARD_THEMES as theme (theme.id)}
             <button
@@ -179,12 +192,15 @@
 
       <!-- Player Management -->
       <section class="drawer-section">
-        <h3>👥 Játékosok kezelése</h3>
+        <h3 class="inline-title"><AppIcon name="users" size={17} /> Játékosok kezelése</h3>
         <div class="players-admin-list">
           {#each gameState.players as player (player.id)}
             <div class="player-admin-row">
-              <div>
-                <strong>{player.isHost ? '👑 ' : ''}{player.name}</strong>
+              <div class="inline-title">
+                {#if player.isHost}
+                  <AppIcon name="crown" size={15} color="#f7d117" />
+                {/if}
+                <strong>{player.name}</strong>
                 <span class="status-dot" class:online={player.connected}>
                   {player.connected ? 'online' : 'offline'}
                 </span>
@@ -205,18 +221,20 @@
                       type="button"
                       class="mini-btn"
                       title="Host átadása"
+                      aria-label="Host átadása"
                       onclick={() => onTransferHost(player.id)}
                     >
-                      👑
+                      <AppIcon name="crown" size={15} color="#f7d117" />
                     </button>
                   {/if}
                   <button
                     type="button"
                     class="mini-btn danger"
                     title="Eltávolítás"
+                    aria-label="Eltávolítás"
                     onclick={() => onKickPlayer(player.id)}
                   >
-                    ✕
+                    <AppIcon name="x" size={14} weight="bold" />
                   </button>
                 {/if}
               </div>
@@ -227,8 +245,9 @@
 
       <!-- Danger Zone -->
       <section class="drawer-section">
-        <button type="button" class="btn-danger" onclick={onResetToLobby}>
-          🏠 Játék megszakítása / Vissza a lobbiba
+        <button type="button" class="btn-danger inline-btn" onclick={onResetToLobby}>
+          <AppIcon name="home" size={18} />
+          <span>Játék megszakítása / Vissza a lobbiba</span>
         </button>
       </section>
     </div>
@@ -278,7 +297,9 @@
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    font-size: 1.1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .drawer-scroll {
@@ -323,6 +344,22 @@
     font-weight: 800;
     font-size: 0.96rem;
     text-align: left;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .inline-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .inline-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
   }
 
   .btn-secondary {
@@ -342,6 +379,9 @@
     border-radius: 999px;
     font-weight: 800;
     font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .btn-danger {

@@ -5,7 +5,7 @@ export const threeStatuesRule: IRulePlugin = {
     id: 'three-statues',
     nameHu: '3 szobor',
     shortDescHu: 'Nincs folyamatos mozgás — csak 3 kimerevített pózt vehetsz fel! (+1 bónusz)',
-    icon: '🗿',
+    icon: 'statue',
     category: 'constraint',
     compatibleModes: ['mime'],
     scopes: ['mid-game', 'round'],

@@ -132,7 +132,7 @@ export class ClassicOvalBoardStrategy implements IBoardStrategy {
       return {
         triggerRandomRule: false,
         triggerOpenRound: false,
-        bannerHu: '🚧 S-SOROMPÓ! Oldj meg egy nehezebb S-feladványt az átjutáshoz!',
+        bannerHu: 'S-SOROMPÓ! Oldj meg egy nehezebb S-feladványt az átjutáshoz!',
       };
     }
 

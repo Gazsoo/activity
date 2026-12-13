@@ -13,7 +13,7 @@ export class ClassicScoringStrategy implements IScoringStrategy {
       return [
         {
           id: 'barrier-s',
-          labelHu: '🚧 S-Feladvány • Sorompó áttörés (+5 lépés • 60 mp)',
+          labelHu: 'S-Feladvány • Sorompó áttörés (+5 lépés • 60 mp)',
           difficulty: 5,
           durationSec: 60,
           basePoints: 5,

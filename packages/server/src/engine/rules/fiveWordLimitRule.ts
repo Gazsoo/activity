@@ -5,7 +5,7 @@ export const fiveWordLimitRule: IRulePlugin = {
     id: 'five-word-limit',
     nameHu: '5-szó limit',
     shortDescHu: 'Összesen legfeljebb 5 szót mondhatsz ki az egész körben, utána csend! (+1 bónusz)',
-    icon: '🤐',
+    icon: 'chats',
     category: 'constraint',
     compatibleModes: ['explain'],
     scopes: ['mid-game', 'round'],

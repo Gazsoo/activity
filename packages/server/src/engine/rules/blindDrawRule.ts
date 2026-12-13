@@ -6,7 +6,7 @@ export const blindDrawRule: IRulePlugin = {
     id: 'blind-draw',
     nameHu: 'Vakrajz',
     shortDescHu: 'A telefonod elrejti a vonalaidat — csak a TV-n látszik, mit rajzolsz! (+1 bónusz)',
-    icon: '🙈',
+    icon: 'eye-slash',
     category: 'canvas',
     compatibleModes: ['draw'],
     scopes: ['mid-game', 'round'],

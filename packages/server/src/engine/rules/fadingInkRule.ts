@@ -6,7 +6,7 @@ export const fadingInkRule: IRulePlugin = {
     id: 'fading-ink',
     nameHu: 'Törlődő tinta',
     shortDescHu: 'Minden húzott vonal 3 másodperc múlva eltűnik a vászonról! (+1 bónusz)',
-    icon: '💨',
+    icon: 'wind',
     category: 'canvas',
     compatibleModes: ['draw'],
     scopes: ['game', 'mid-game', 'round'],

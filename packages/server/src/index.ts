@@ -6,7 +6,7 @@ async function main() {
   const server = await createActivityServer({ port });
 
   const lanUrls = getLanUrls(server.port);
-  console.log(`\n🎲 Activity Party Server elindult a ${server.port}-as porton!`);
+  console.log(`\nActivity Party Server elindult a ${server.port}-as porton!`);
   console.log(`   Szobakód: ${server.engine.getRoomCode()}`);
   console.log(`   TV nézet (helyi):    http://localhost:${server.port}/tv`);
   console.log(`   Mobil nézet (helyi): http://localhost:${server.port}/play`);

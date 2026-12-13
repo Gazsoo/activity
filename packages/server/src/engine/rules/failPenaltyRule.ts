@@ -5,7 +5,7 @@ export const failPenaltyRule: IRulePlugin = {
     id: 'fail-penalty',
     nameHu: 'Büntetőpont (-2)',
     shortDescHu: 'Sikertelen kör esetén a csapat 2 mezőt visszalép a pályán!',
-    icon: '⚠️',
+    icon: 'shield-warning',
     category: 'scoring',
     compatibleModes: ['draw', 'explain', 'mime'],
     scopes: ['game', 'mid-game'],

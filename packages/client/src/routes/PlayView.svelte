@@ -13,6 +13,7 @@
   import { createActivitySocket, type ActivitySocket } from '../lib/socket.js';
   import DrawingCanvas from '../components/canvas/DrawingCanvas.svelte';
   import HostDrawer from '../components/play/HostDrawer.svelte';
+  import AppIcon from '../components/ui/AppIcon.svelte';
 
   const STORAGE_TOKEN_KEY = 'activity_session_token';
   const STORAGE_NAME_KEY = 'activity_player_name';
@@ -395,13 +396,19 @@
       <span class="conn-dot" class:online={connected}></span>
       <strong>ACTIVITY</strong>
       {#if me}
-        <span class="me-badge">{me.isHost ? '👑 ' : ''}{me.name}</span>
+        <span class="me-badge">
+          {#if me.isHost}
+            <AppIcon name="crown" size={14} color="#f7d117" />
+          {/if}
+          <span>{me.name}</span>
+        </span>
       {/if}
     </div>
 
     {#if isHost && joined && gameState}
       <button type="button" class="host-btn" onclick={() => (showHostDrawer = true)}>
-        ⚙️ Host
+        <AppIcon name="gear" size={16} />
+        <span>Host</span>
       </button>
     {:else if joined && gameState}
       <button
@@ -418,21 +425,26 @@
           }
         }}
       >
-        👑 {claimingHost ? '...' : isHostOffline ? 'Átvétel' : 'Host?'}
+        <AppIcon name="crown" size={15} color="#f7d117" />
+        <span>{claimingHost ? '...' : isHostOffline ? 'Átvétel' : 'Host?'}</span>
       </button>
     {/if}
   </header>
 
   {#if joined && !isHost && isHostOffline}
     <div class="host-offline-banner">
-      <span>⚠️ A Host lecsatlakozott!</span>
+      <span class="inline-flex">
+        <AppIcon name="warning" size={17} color="#fbbf24" />
+        <span>A Host lecsatlakozott!</span>
+      </span>
       <button
         type="button"
         class="btn-claim-inline"
         disabled={claimingHost}
         onclick={() => claimHostNow()}
       >
-        {claimingHost ? 'Átvétel...' : '👑 Host átvétele'}
+        <AppIcon name="crown" size={15} weight="bold" />
+        <span>{claimingHost ? 'Átvétel...' : 'Host átvétele'}</span>
       </button>
     </div>
   {/if}
@@ -445,7 +457,7 @@
     {#if !joined}
       <!-- Join Form -->
       <section class="card join-card">
-        <h1>🎲 Csatlakozás</h1>
+        <h1 class="inline-flex"><AppIcon name="dice" size={28} color="#f7d117" /> Csatlakozás</h1>
         <p class="muted">Add meg a neved, hogy beszállj a játékba!</p>
         <form
           onsubmit={(e) => {
@@ -468,7 +480,10 @@
 
       {#if offlinePlayers.length > 0 && gameState}
         <section class="card reclaim-card">
-          <h3>🔄 Elveszett a munkameneted?</h3>
+          <h3 class="inline-flex">
+            <AppIcon name="refresh" size={18} color="#f7d117" />
+            <span>Elveszett a munkameneted?</span>
+          </h3>
           <p class="muted small">
             Ha lemerült a telefonod vagy bezártad a böngészőt, egy kattintással visszaveheted a
             korábbi helyed (csapatod és Host jogod is megmarad):
@@ -478,7 +493,12 @@
               {@const team = gameState.teams.find((t) => t.id === player.teamId)}
               <div class="reclaim-row">
                 <div class="reclaim-info">
-                  <strong>{player.isHost ? '👑 ' : ''}{player.name}</strong>
+                  <strong class="inline-flex">
+                    {#if player.isHost}
+                      <AppIcon name="crown" size={15} color="#f7d117" />
+                    {/if}
+                    <span>{player.name}</span>
+                  </strong>
                   {#if team}
                     <span class="reclaim-team">
                       <span class="swatch" style="background: {team.color};"></span>
@@ -537,9 +557,10 @@
                   <button
                     type="button"
                     class="remove-team-btn"
+                    aria-label="Csapat törlése"
                     onclick={() => socket?.emit('host:removeTeam', { teamId: team.id }, handleAck)}
                   >
-                    ✕
+                    <AppIcon name="x" size={14} weight="bold" />
                   </button>
                 {/if}
               </div>
@@ -554,7 +575,10 @@
                     {@const p = gameState.players.find((pl) => pl.id === pid)}
                     {#if p}
                       <span class="member-pill">
-                        {p.isHost ? '👑 ' : ''}{p.name}
+                        {#if p.isHost}
+                          <AppIcon name="crown" size={13} color="#f7d117" />
+                        {/if}
+                        <span>{p.name}</span>
                         {#if isHost && p.isVirtual}
                           <button
                             type="button"
@@ -562,7 +586,7 @@
                             aria-label="{p.name} törlése"
                             onclick={() => socket?.emit('host:kickPlayer', { playerId: p.id }, handleAck)}
                           >
-                            ✕
+                            <AppIcon name="x" size={11} weight="bold" />
                           </button>
                         {/if}
                       </span>
@@ -608,26 +632,28 @@
       <!-- Host Lobby Setup -->
       {#if isHost}
         <section class="card host-setup-card">
-          <h2>👑 Játék beállítások</h2>
+          <h2 class="inline-flex"><AppIcon name="crown" size={20} color="#f7d117" /> Játék beállítások</h2>
 
           <div class="field">
             <span>Telefonok száma (Vezérlés módja)</span>
             <div class="seg-row">
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.controllerMode === 'multi-phone'}
                 onclick={() => updateSettings({ controllerMode: 'multi-phone' })}
               >
-                📱 Több telefon
+                <AppIcon name="phones" size={16} />
+                <span>Több telefon</span>
               </button>
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.controllerMode === 'single-phone'}
                 onclick={() => updateSettings({ controllerMode: 'single-phone' })}
               >
-                🤝 Egy telefon (Kézről kézre)
+                <AppIcon name="handshake" size={16} />
+                <span>Egy telefon (Kézről kézre)</span>
               </button>
             </div>
             {#if isSinglePhone}
@@ -676,19 +702,21 @@
             <div class="seg-row">
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.drawingMedium === 'screen'}
                 onclick={() => updateSettings({ drawingMedium: 'screen' })}
               >
-                📱 Telefonon (TV-re tükrözve)
+                <AppIcon name="phone" size={16} />
+                <span>Telefonon (TV-re tükrözve)</span>
               </button>
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.drawingMedium === 'whiteboard'}
                 onclick={() => updateSettings({ drawingMedium: 'whiteboard' })}
               >
-                🖊️ Fizikai rajztábla (Whiteboard)
+                <AppIcon name="whiteboard" size={16} />
+                <span>Fizikai rajztábla (Whiteboard)</span>
               </button>
             </div>
           </div>
@@ -704,7 +732,12 @@
                   class:active={enabled}
                   onclick={() => togglePack(pack.id)}
                 >
-                  <strong>{enabled ? '✅ ' : ''}{pack.nameHu}</strong>
+                  <strong class="inline-flex">
+                    {#if enabled}
+                      <AppIcon name="check" size={16} color="#4ade80" />
+                    {/if}
+                    <span>{pack.nameHu}</span>
+                  </strong>
                   <small>{pack.descriptionHu}</small>
                 </button>
               {/each}
@@ -746,27 +779,30 @@
             <div class="seg-row">
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.specialTileBehavior === 'barrier'}
                 onclick={() => updateSettings({ specialTileBehavior: 'barrier' })}
               >
-                🚧 S-Sorompó (Eredeti)
+                <AppIcon name="barricade" size={16} />
+                <span>S-Sorompó</span>
               </button>
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.specialTileBehavior === 'random-rule'}
                 onclick={() => updateSettings({ specialTileBehavior: 'random-rule' })}
               >
-                🎲 Véletlen nehezítés
+                <AppIcon name="dice" size={16} />
+                <span>Véletlen nehezítés</span>
               </button>
               <button
                 type="button"
-                class="seg-btn"
+                class="seg-btn inline-flex"
                 class:active={gameState.settings.specialTileBehavior === 'open-round'}
                 onclick={() => updateSettings({ specialTileBehavior: 'open-round' })}
               >
-                🔥 Nyílt kör
+                <AppIcon name="fire" size={16} />
+                <span>Nyílt kör</span>
               </button>
             </div>
           </div>
@@ -786,7 +822,10 @@
                   class:active
                   onclick={() => toggleGlobalRule(plugin.id)}
                 >
-                  <strong>{plugin.icon} {plugin.nameHu}</strong>
+                  <strong class="inline-flex">
+                    <AppIcon name={plugin.icon} size={17} color="#f7d117" />
+                    <span>{plugin.nameHu}</span>
+                  </strong>
                   <small>{plugin.shortDescHu}</small>
                 </button>
               {/each}
@@ -795,10 +834,11 @@
 
           <button
             type="button"
-            class="btn-primary big"
+            class="btn-primary big inline-flex"
             onclick={() => socket?.emit('host:startGame', handleAck)}
           >
-            🚀 JÁTÉK INDÍTÁSA
+            <AppIcon name="rocket" size={20} />
+            <span>JÁTÉK INDÍTÁSA</span>
           </button>
         </section>
       {:else}
@@ -815,8 +855,9 @@
 
         {#if canControlTurn}
           {#if isSinglePhone}
-            <div class="handoff-banner">
-              🤝 Add át a telefont: <strong>{activeTeam?.name}</strong> — {performerDisplayName}!
+            <div class="handoff-banner inline-flex">
+              <AppIcon name="handshake" size={20} />
+              <span>Add át a telefont: <strong>{activeTeam?.name}</strong> — {performerDisplayName}!</span>
             </div>
           {/if}
           <h2>
@@ -828,9 +869,12 @@
           </h2>
 
           {#if gameState.turn.isBarrierChallenge}
-            <div class="barrier-alert">
-              🚧 <strong>S-SOROMPÓ!</strong> Nem léphetsz át a vonalon, amíg meg nem oldasz egy
-              nehezebb S-feladványt!
+            <div class="barrier-alert inline-flex">
+              <AppIcon name="barricade" size={22} color="#f7d117" />
+              <span>
+                <strong>S-SOROMPÓ!</strong> Nem léphetsz át a vonalon, amíg meg nem oldasz egy
+                nehezebb S-feladványt!
+              </span>
             </div>
           {/if}
 
@@ -841,11 +885,12 @@
                 {#each gameState.turn.allowedModes as mode (mode)}
                   <button
                     type="button"
-                    class="mode-btn mode-{mode}"
+                    class="mode-btn mode-{mode} inline-flex"
                     class:selected={pickedMode === mode}
                     onclick={() => (pickedMode = mode)}
                   >
-                    {mode === 'draw' ? '✏️ Rajzolás' : mode === 'explain' ? '🗣️ Körülírás' : '🎭 Mutogatás'}
+                    <AppIcon name={mode} size={18} />
+                    <span>{MODE_LABELS_HU[mode]}</span>
                   </button>
                 {/each}
               </div>
@@ -873,9 +918,9 @@
           </div>
         {:else}
           <div class="center wait-box">
-            <div class="big-emoji">⏳</div>
+            <div class="big-icon"><AppIcon name="hourglass" size={48} color="#f7d117" /></div>
             <p>
-              <strong>{activePerformer?.name}</strong> választja a feladvány nehézségét...
+              <strong>{performerDisplayName}</strong> választja a feladvány nehézségét...
             </p>
           </div>
         {/if}
@@ -890,7 +935,7 @@
         {#if isPerformerDevice && privateState.card}
           {#if !isPreRoundWordRevealed}
             <div class="privacy-veil">
-              <div class="big-emoji">🤝</div>
+              <div class="big-icon"><AppIcon name="handshake" size={50} color="#f7d117" /></div>
               <h3>Add át a telefont: {performerDisplayName}</h3>
               <p class="muted small">
                 Csak az előadó nézze a képernyőt! Ha készen állsz, koppints a feladvány
@@ -898,16 +943,22 @@
               </p>
               <button
                 type="button"
-                class="btn-primary big"
+                class="btn-primary big inline-flex"
                 onclick={() => (revealedCardKey = currentCardKey)}
               >
-                👁️ Feladvány mutatása
+                <AppIcon name="eye" size={20} />
+                <span>Feladvány mutatása</span>
               </button>
             </div>
           {:else}
             <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
-              <span class="secret-kicker">
-                {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : 'TITKOS FELADVÁNY • '}{privateState.card.category}
+              <span class="secret-kicker inline-flex">
+                {#if gameState.turn.isBarrierChallenge}
+                  <AppIcon name="barricade" size={14} color="#7e22ce" />
+                  <span>S-FELADVÁNY • {privateState.card.category}</span>
+                {:else}
+                  <span>TITKOS FELADVÁNY • {privateState.card.category}</span>
+                {/if}
               </span>
               <div class="secret-word">{privateState.card.word}</div>
               {#if privateState.card.forbiddenWords && privateState.card.forbiddenWords.length > 0}
@@ -918,14 +969,20 @@
             </div>
 
             {#if gameState.turn.isOpenRound}
-              <div class="alert-box">🔥 NYÍLT KÖR — minden csapat tippelhet egyszerre!</div>
+              <div class="alert-box inline-flex">
+                <AppIcon name="fire" size={18} />
+                <span>NYÍLT KÖR — minden csapat tippelhet egyszerre!</span>
+              </div>
             {/if}
 
             {#if activeRuleMetas.length > 0}
               <div class="rules-box">
                 {#each activeRuleMetas as r (r.id)}
                   <div class="rule-item">
-                    <strong>{r.icon} {r.nameHu}</strong>
+                    <strong class="inline-flex">
+                      <AppIcon name={r.icon} size={17} color="#f7d117" />
+                      <span>{r.nameHu}</span>
+                    </strong>
                     <span>{r.shortDescHu}</span>
                   </div>
                 {/each}
@@ -935,42 +992,48 @@
             <div class="action-row">
               <button
                 type="button"
-                class="btn-secondary"
+                class="btn-secondary inline-flex"
                 onclick={() => socket?.emit('turn:redrawCard', handleAck)}
               >
-                🔄 Másik kártya
+                <AppIcon name="refresh" size={17} />
+                <span>Másik kártya</span>
               </button>
               <button
                 type="button"
-                class="btn-primary big"
+                class="btn-primary big inline-flex"
                 onclick={() => socket?.emit('turn:startRound', handleAck)}
               >
-                ▶️ INDÍTÁS ({gameState.turn.durationSec} mp)
+                <AppIcon name="play" size={20} weight="fill" />
+                <span>INDÍTÁS ({gameState.turn.durationSec} mp)</span>
               </button>
             </div>
           {/if}
         {:else if isHost}
           <div class="center wait-box">
             <p>
-              <strong>{activePerformer?.name}</strong> nézi a titkos feladványt...
+              <strong>{performerDisplayName}</strong> nézi a titkos feladványt...
             </p>
             <button
               type="button"
-              class="btn-primary"
+              class="btn-primary inline-flex"
               onclick={() => socket?.emit('turn:startRound', handleAck)}
             >
-              ▶️ Indítás Hostként
+              <AppIcon name="play" size={18} weight="fill" />
+              <span>Indítás Hostként</span>
             </button>
           </div>
         {:else}
           <div class="center wait-box">
-            <div class="big-emoji">👀</div>
+            <div class="big-icon"><AppIcon name="eye" size={48} color="#5fb3d9" /></div>
             <p>
-              <strong>{activePerformer?.name}</strong> hamarosan indítja a kört!
+              <strong>{performerDisplayName}</strong> hamarosan indítja a kört!
               Figyeld a TV-t!
             </p>
             {#if gameState.turn.isOpenRound}
-              <div class="alert-box">🔥 NYÍLT KÖR — TE IS TIPPELHETSZ!</div>
+              <div class="alert-box inline-flex">
+                <AppIcon name="fire" size={18} />
+                <span>NYÍLT KÖR — TE IS TIPPELHETSZ!</span>
+              </div>
             {/if}
           </div>
         {/if}
@@ -1020,9 +1083,13 @@
             </div>
           {:else}
             <div class="judge-bar">
-              <button type="button" class="btn-fail" onclick={onJudgeFail}>❌ Passz / Hiba</button>
-              <button type="button" class="btn-success" onclick={onJudgeSuccess}>
-                ✅ Kitalálták!
+              <button type="button" class="btn-fail inline-flex" onclick={onJudgeFail}>
+                <AppIcon name="x-circle" size={20} />
+                <span>Passz / Hiba</span>
+              </button>
+              <button type="button" class="btn-success inline-flex" onclick={onJudgeSuccess}>
+                <AppIcon name="check" size={20} />
+                <span>Kitalálták!</span>
               </button>
             </div>
           {/if}
@@ -1030,19 +1097,34 @@
       {:else if canControlTurn}
         <section class="card active-performer-card">
           <div class="round-head">
-            <span class="mode-pill">
-              {gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard'
-                ? '🖊️ Rajzolás (Whiteboard)'
-                : MODE_LABELS_HU[gameState.turn.selectedMode ?? 'explain']}
+            <span class="mode-pill inline-flex">
+              <AppIcon
+                name={gameState.turn.selectedMode === 'draw' &&
+                gameState.settings.drawingMedium === 'whiteboard'
+                  ? 'whiteboard'
+                  : (gameState.turn.selectedMode ?? 'explain')}
+                size={17}
+              />
+              <span>
+                {gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard'
+                  ? 'Rajzolás (Whiteboard)'
+                  : MODE_LABELS_HU[gameState.turn.selectedMode ?? 'explain']}
+              </span>
             </span>
-            <span class="big-timer" class:urgent={remainingSec <= 10}>
-              {gameState.phase === 'ROUND_RESOLVE' ? '⏰ 0 mp' : `${remainingSec} mp`}
+            <span class="big-timer inline-flex" class:urgent={remainingSec <= 10}>
+              {#if gameState.phase === 'ROUND_RESOLVE'}
+                <AppIcon name="timer" size={26} />
+                <span>0 mp</span>
+              {:else}
+                <span>{remainingSec} mp</span>
+              {/if}
             </span>
           </div>
 
           {#if gameState.turn.selectedMode === 'draw' && gameState.settings.drawingMedium === 'whiteboard' && isPerformerDevice}
-            <div class="whiteboard-note">
-              🖊️ Használd a fizikai rajztáblát — a TV csak az időt mutatja!
+            <div class="whiteboard-note inline-flex">
+              <AppIcon name="whiteboard" size={18} />
+              <span>Használd a fizikai rajztáblát — a TV csak az időt mutatja!</span>
             </div>
           {/if}
 
@@ -1050,23 +1132,30 @@
             {#if hideWordDuringRound}
               <button
                 type="button"
-                class="secret-hidden-box"
+                class="secret-hidden-box inline-flex"
                 onclick={() => (hideWordDuringRound = false)}
               >
-                🙈 Feladvány elrejtve — koppints a megtekintéshez
+                <AppIcon name="eye-slash" size={20} />
+                <span>Feladvány elrejtve — koppints a megtekintéshez</span>
               </button>
             {:else}
               <div class="secret-card" class:barrier-card={gameState.turn.isBarrierChallenge}>
-                <span class="secret-kicker">
-                  {gameState.turn.isBarrierChallenge ? '🚧 S-FELADVÁNY • ' : ''}{privateState.card.category}
+                <span class="secret-kicker inline-flex">
+                  {#if gameState.turn.isBarrierChallenge}
+                    <AppIcon name="barricade" size={14} color="#7e22ce" />
+                    <span>S-FELADVÁNY • {privateState.card.category}</span>
+                  {:else}
+                    <span>{privateState.card.category}</span>
+                  {/if}
                 </span>
                 <div class="secret-word">{privateState.card.word}</div>
                 <button
                   type="button"
-                  class="hide-word-btn"
+                  class="hide-word-btn inline-flex"
                   onclick={() => (hideWordDuringRound = true)}
                 >
-                  🙈 Szó elrejtése (asztalra tételhez)
+                  <AppIcon name="eye-slash" size={15} />
+                  <span>Szó elrejtése (asztalra tételhez)</span>
                 </button>
               </div>
             {/if}
@@ -1080,7 +1169,10 @@
             <div class="rules-box">
               {#each activeRuleMetas as r (r.id)}
                 <div class="rule-item">
-                  <strong>{r.icon} {r.nameHu}</strong>
+                  <strong class="inline-flex">
+                    <AppIcon name={r.icon} size={17} color="#f7d117" />
+                    <span>{r.nameHu}</span>
+                  </strong>
                   <span>{r.shortDescHu}</span>
                 </div>
               {/each}
@@ -1105,25 +1197,37 @@
             </div>
           {:else}
             <div class="judge-bar">
-              <button type="button" class="btn-fail" onclick={onJudgeFail}>❌ Nem sikerült</button>
-              <button type="button" class="btn-success" onclick={onJudgeSuccess}>
-                ✅ Kitalálták!
+              <button type="button" class="btn-fail inline-flex" onclick={onJudgeFail}>
+                <AppIcon name="x-circle" size={20} />
+                <span>Nem sikerült</span>
+              </button>
+              <button type="button" class="btn-success inline-flex" onclick={onJudgeSuccess}>
+                <AppIcon name="check" size={20} />
+                <span>Kitalálták!</span>
               </button>
             </div>
           {/if}
         </section>
       {:else}
         <section class="card center wait-box">
-          <div class="big-timer" class:urgent={remainingSec <= 10}>
-            {gameState.phase === 'ROUND_RESOLVE' ? '⏰ 0 mp' : `${remainingSec} mp`}
+          <div class="big-timer inline-flex" class:urgent={remainingSec <= 10}>
+            {#if gameState.phase === 'ROUND_RESOLVE'}
+              <AppIcon name="timer" size={26} />
+              <span>0 mp</span>
+            {:else}
+              <span>{remainingSec} mp</span>
+            {/if}
           </div>
-          <h3>{activePerformer?.name} • {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'draw']}</h3>
+          <h3>{performerDisplayName} • {MODE_LABELS_HU[gameState.turn.selectedMode ?? 'draw']}</h3>
           <p class="muted">Nézd a TV-t és kiabáljátok be a tippeket!</p>
           {#if activeRuleMetas.length > 0}
             <div class="rules-box">
               {#each activeRuleMetas as r (r.id)}
                 <div class="rule-item">
-                  <strong>{r.icon} {r.nameHu}</strong>
+                  <strong class="inline-flex">
+                    <AppIcon name={r.icon} size={17} color="#f7d117" />
+                    <span>{r.nameHu}</span>
+                  </strong>
                   <span>{r.shortDescHu}</span>
                 </div>
               {/each}
@@ -1133,7 +1237,7 @@
       {/if}
     {:else if gameState.phase === 'STEAL_PHASE'}
       <section class="card center">
-        <div class="big-emoji">🏴‍☠️</div>
+        <div class="big-icon"><AppIcon name="sword" size={56} color="#fb923c" /></div>
         <h2>Rablási fázis!</h2>
         <p class="muted">A többi csapat tehet 1-1 gyors tippet a pont feléért.</p>
         {#if canControlTurn}
@@ -1162,8 +1266,12 @@
     {:else if gameState.phase === 'SCORING' && gameState.turn?.lastOutcome}
       {@const out = gameState.turn.lastOutcome}
       <section class="card center">
-        <div class="big-emoji">
-          {out.result === 'success' ? '🎉' : out.result === 'stolen' ? '🏴‍☠️' : '😬'}
+        <div class="big-icon">
+          <AppIcon
+            name={out.result === 'success' ? 'check' : out.result === 'stolen' ? 'sword' : 'x-circle'}
+            size={56}
+            color={out.result === 'success' ? '#4ade80' : out.result === 'stolen' ? '#fb923c' : '#f87171'}
+          />
         </div>
         <div class="muted small">A feladvány ez volt:</div>
         <h2 class="reveal-word">{out.revealedWord}</h2>
@@ -1172,27 +1280,29 @@
         {#if canControlTurn}
           <button
             type="button"
-            class="btn-primary big"
+            class="btn-primary big inline-flex"
             onclick={() => socket?.emit('turn:nextTurn', handleAck)}
           >
-            ➡️ Következő kör
+            <span>Következő kör</span>
+            <AppIcon name="arrow-right" size={20} weight="bold" />
           </button>
         {/if}
 
         {#if isHost && gameState.undo.canUndo}
           <button
             type="button"
-            class="btn-undo-inline"
+            class="btn-undo-inline inline-flex"
             onclick={() => socket?.emit('host:undo', handleAck)}
           >
-            ↩️ Félreértés volt — Visszalépés
+            <AppIcon name="undo" size={18} weight="bold" />
+            <span>Félreértés volt — Visszalépés</span>
           </button>
         {/if}
       </section>
     {:else if gameState.phase === 'GAME_OVER'}
       {@const winner = gameState.teams.find((t) => t.id === gameState!.winnerTeamId)}
       <section class="card center">
-        <div class="big-emoji">🏆</div>
+        <div class="big-icon"><AppIcon name="trophy" size={62} color="#f7d117" /></div>
         <h2>{winner?.name ?? 'Győztes'} nyert!</h2>
         <div class="standings-mini">
           {#each [...gameState.teams].sort((a, b) => b.position - a.position) as t (t.id)}
@@ -1206,10 +1316,11 @@
         {#if isHost}
           <button
             type="button"
-            class="btn-primary big"
+            class="btn-primary big inline-flex"
             onclick={() => socket?.emit('host:resetToLobby', handleAck)}
           >
-            🔄 Új játék (Lobbi)
+            <AppIcon name="refresh" size={18} weight="bold" />
+            <span>Új játék (Lobbi)</span>
           </button>
         {/if}
       </section>
@@ -1219,7 +1330,10 @@
   {#if showClaimHostModal}
     <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Host átvétele">
       <div class="modal-card">
-        <h3>👑 Host szerep átvétele</h3>
+        <h3 class="inline-flex">
+          <AppIcon name="crown" size={20} color="#f7d117" />
+          <span>Host szerep átvétele</span>
+        </h3>
         {#if isHostOffline}
           <p class="muted small">A Host jelenleg offline — kód nélkül átveheted a szerepet!</p>
         {:else}
@@ -1263,10 +1377,11 @@
             </button>
             <button
               type="submit"
-              class="btn-primary"
+              class="btn-primary inline-flex"
               disabled={claimingHost || (!isHostOffline && !claimRoomCodeInput.trim())}
             >
-              {claimingHost ? 'Folyamatban...' : '👑 Átvétel'}
+              <AppIcon name="crown" size={16} />
+              <span>{claimingHost ? 'Folyamatban...' : 'Átvétel'}</span>
             </button>
           </div>
         </form>
@@ -1347,6 +1462,16 @@
     padding: 3px 9px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.12);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .inline-flex {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
   }
 
   .host-btn {
@@ -1357,6 +1482,9 @@
     border-radius: 999px;
     font-weight: 800;
     font-size: 0.86rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .claim-mini-btn {
@@ -1367,6 +1495,9 @@
     border-radius: 999px;
     font-weight: 800;
     font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .host-offline-banner {
@@ -1391,6 +1522,9 @@
     font-weight: 900;
     font-size: 0.84rem;
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .reclaim-card {
@@ -2131,8 +2265,10 @@
     padding: 20px 10px;
   }
 
-  .big-emoji {
-    font-size: 3.4rem;
+  .big-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     line-height: 1;
   }
 

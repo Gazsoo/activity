@@ -185,7 +185,7 @@ describe('RuleRegistry & Starter Plugins', () => {
         id: 'custom-mirror',
         nameHu: 'Tükörrajz',
         shortDescHu: 'Minden vonal tükrözve jelenik meg!',
-        icon: '🪞',
+        icon: 'sparkle',
         category: 'canvas',
         compatibleModes: ['draw'],
         scopes: ['mid-game', 'round'],

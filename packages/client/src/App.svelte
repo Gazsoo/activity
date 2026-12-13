@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import TvView from './routes/TvView.svelte';
   import PlayView from './routes/PlayView.svelte';
+  import AppIcon from './components/ui/AppIcon.svelte';
 
   let pathname = $state(window.location.pathname);
 
@@ -32,13 +33,13 @@
 
       <div class="landing-buttons">
         <button type="button" class="choice tv" onclick={() => navigate('/tv')}>
-          <span class="emoji">📺</span>
+          <span class="choice-icon"><AppIcon name="tv" size={38} /></span>
           <strong>TV / Játéktábla megnyitása</strong>
           <small>Tábla, időzítő, élő rajztábla és QR-kód</small>
         </button>
 
         <button type="button" class="choice play" onclick={() => navigate('/play')}>
-          <span class="emoji">📱</span>
+          <span class="choice-icon"><AppIcon name="phone" size={38} /></span>
           <strong>Csatlakozás telefonnal</strong>
           <small>Titkos feladványok, rajzolás és Host vezérlés</small>
         </button>
@@ -97,7 +98,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 22px 18px;
     border-radius: 18px;
     border: 2px solid transparent;
@@ -119,8 +120,8 @@
     border-color: #7dd3fc;
   }
 
-  .emoji {
-    font-size: 2.2rem;
+  .choice-icon {
+    color: #fef08a;
   }
 
   .choice strong {

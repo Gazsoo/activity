@@ -14,7 +14,7 @@ export class TimeAuctionScoringStrategy implements IScoringStrategy {
       return [
         {
           id: 'barrier-s-45',
-          labelHu: '🚧 S-Feladvány • 45 mp (+4 / -2)',
+          labelHu: 'S-Feladvány • 45 mp (+4 / -2)',
           difficulty: 5,
           durationSec: 45,
           basePoints: 4,
@@ -22,7 +22,7 @@ export class TimeAuctionScoringStrategy implements IScoringStrategy {
         },
         {
           id: 'barrier-s-30',
-          labelHu: '🚧 S-Feladvány Extrém • 30 mp (+6 / -2)',
+          labelHu: 'S-Feladvány Extrém • 30 mp (+6 / -2)',
           difficulty: 5,
           durationSec: 30,
           basePoints: 6,

@@ -7,7 +7,7 @@ export const singleStrokeRule: IRulePlugin = {
     nameHu: 'Egy vonal',
     shortDescHu:
       'Nem emelheted fel az ujjad vagy a filcet — egyetlen folyamatos vonallal kell rajzolnod! (+1 bónusz)',
-    icon: '〰️',
+    icon: 'scribble-loop',
     category: 'canvas',
     compatibleModes: ['draw'],
     scopes: ['mid-game', 'round'],

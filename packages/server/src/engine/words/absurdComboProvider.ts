@@ -131,7 +131,7 @@ export class AbsurdComboWordProvider implements IWordProviderStrategy {
           id,
           word: phrase,
           difficulty: effectiveDifficulty,
-          category: isSpecial ? '🚧 S-Kombó' : 'Abszurd Kombó',
+          category: isSpecial ? 'S-Kombó' : 'Abszurd Kombó',
           packId: this.meta.id,
           isSpecialChallenge: isSpecial,
         };
@@ -142,7 +142,7 @@ export class AbsurdComboWordProvider implements IWordProviderStrategy {
       id: `absurd-combo:fallback-${Date.now()}`,
       word: 'passzív-agresszív űrhajós a NAV-nál',
       difficulty: effectiveDifficulty,
-      category: isSpecial ? '🚧 S-Kombó' : 'Abszurd Kombó',
+      category: isSpecial ? 'S-Kombó' : 'Abszurd Kombó',
       packId: this.meta.id,
       isSpecialChallenge: isSpecial,
     };

@@ -12,6 +12,7 @@
   import { getBoardTheme } from '../lib/board-themes/registry.js';
   import { soundEngine } from '../lib/soundEngine.js';
   import MirroredCanvas from '../components/canvas/MirroredCanvas.svelte';
+  import AppIcon from '../components/ui/AppIcon.svelte';
 
   let socket: ActivitySocket | null = null;
   let gameState = $state<PublicGameState | null>(null);
@@ -240,7 +241,8 @@
 
     <div class="top-actions">
       <button class="audio-btn" class:enabled={audioEnabled} onclick={toggleAudio}>
-        {audioEnabled ? '🔊 Hang be' : '🔇 Hang ki'}
+        <AppIcon name={audioEnabled ? 'speaker-on' : 'speaker-off'} size={17} />
+        <span>{audioEnabled ? 'Hang be' : 'Hang ki'}</span>
       </button>
     </div>
   </header>
@@ -302,7 +304,10 @@
                           {@const p = gameState.players.find((pl) => pl.id === pid)}
                           {#if p}
                             <span class="player-pill" class:offline={!p.connected}>
-                              {p.isHost ? '👑 ' : ''}{p.name}
+                              {#if p.isHost}
+                                <AppIcon name="crown" size={14} color="#f7d117" />
+                              {/if}
+                              {p.name}
                             </span>
                           {/if}
                         {/each}
@@ -324,26 +329,37 @@
                 <span>
                   Pálya: <strong>{gameState.settings.boardLength} mező</strong>
                 </span>
-                <span>
+                <span class="summary-chip">
                   Vezérlés:
-                  <strong>
+                  <strong class="inline-flex">
+                    <AppIcon
+                      name={gameState.settings.controllerMode === 'single-phone' ? 'handshake' : 'phones'}
+                      size={16}
+                    />
                     {gameState.settings.controllerMode === 'single-phone'
-                      ? '🤝 Egy telefon (Kézről kézre)'
-                      : '📱 Több telefon'}
+                      ? 'Egy telefon (Kézről kézre)'
+                      : 'Több telefon'}
                   </strong>
                 </span>
-                <span>
+                <span class="summary-chip">
                   Rajzolás:
-                  <strong>
+                  <strong class="inline-flex">
+                    <AppIcon
+                      name={gameState.settings.drawingMedium === 'whiteboard' ? 'whiteboard' : 'phone'}
+                      size={16}
+                    />
                     {gameState.settings.drawingMedium === 'whiteboard'
-                      ? '🖊️ Fizikai rajztábla'
-                      : '📱 Telefonos képernyő'}
+                      ? 'Fizikai rajztábla'
+                      : 'Telefonos képernyő'}
                   </strong>
                 </span>
                 {#if activeRuleMetas.length > 0}
                   <div class="rule-badges">
                     {#each activeRuleMetas as rule (rule.id)}
-                      <span class="rule-badge">{rule.icon} {rule.nameHu}</span>
+                      <span class="rule-badge">
+                        <AppIcon name={rule.icon} size={15} />
+                        {rule.nameHu}
+                      </span>
                     {/each}
                   </div>
                 {/if}
@@ -361,8 +377,9 @@
               </div>
 
               {#if gameState.turn?.isBarrierChallenge}
-                <div class="barrier-banner">
-                  🚧 S-SOROMPÓ! Csak nehezebb S-feladvánnyal juthatsz át a vonalon!
+                <div class="barrier-banner inline-flex">
+                  <AppIcon name="barricade" size={20} color="#f7d117" />
+                  <span>S-SOROMPÓ! Csak nehezebb S-feladvánnyal juthatsz át a vonalon!</span>
                 </div>
               {/if}
 
@@ -399,13 +416,18 @@
                   {/if}
                 </div>
                 {#if gameState.turn.isOpenRound}
-                  <div class="open-round-banner">🔥 NYÍLT KÖR — MINDEN CSAPAT TIPPELHET!</div>
+                  <div class="open-round-banner inline-flex">
+                    <AppIcon name="fire" size={20} />
+                    <span>NYÍLT KÖR — MINDEN CSAPAT TIPPELHET!</span>
+                  </div>
                 {/if}
                 {#if activeRuleMetas.length > 0}
                   <div class="active-rules-callout">
                     {#each activeRuleMetas as rule (rule.id)}
                       <div class="rule-callout-item">
-                        <span class="rule-icon">{rule.icon}</span>
+                        <span class="rule-icon">
+                          <AppIcon name={rule.icon} size={28} color="#f7d117" />
+                        </span>
                         <div>
                           <strong>{rule.nameHu}</strong>
                           <div class="rule-desc">{rule.shortDescHu}</div>
@@ -439,11 +461,17 @@
               </div>
 
               {#if gameState.turn.pausedRemainingMs !== null}
-                <div class="pause-pill">⏸ SZÜNET</div>
+                <div class="pause-pill inline-flex">
+                  <AppIcon name="pause" size={16} weight="bold" />
+                  <span>SZÜNET</span>
+                </div>
               {/if}
 
               <div class="sidebar-meta">
-                <div class="mode-tag big" style="background: #5fb3d9;">✏️ RAJZOLÁS</div>
+                <div class="mode-tag big inline-flex" style="background: #5fb3d9;">
+                  <AppIcon name="draw" size={18} />
+                  <span>RAJZOLÁS</span>
+                </div>
                 <div class="meta-team" style="color: {activeTeam?.color};">
                   {activeTeam?.name} • {performerDisplayName}
                 </div>
@@ -456,18 +484,27 @@
               </div>
 
               {#if gameState.turn.isBarrierChallenge}
-                <div class="barrier-banner compact">🚧 S-SOROMPÓ!</div>
+                <div class="barrier-banner compact inline-flex">
+                  <AppIcon name="barricade" size={17} color="#f7d117" />
+                  <span>S-SOROMPÓ!</span>
+                </div>
               {/if}
 
               {#if gameState.turn.isOpenRound}
-                <div class="open-round-banner compact">🔥 NYÍLT KÖR!</div>
+                <div class="open-round-banner compact inline-flex">
+                  <AppIcon name="fire" size={17} />
+                  <span>NYÍLT KÖR!</span>
+                </div>
               {/if}
 
               {#if activeRuleMetas.length > 0}
                 <div class="sidebar-rules">
                   {#each activeRuleMetas as rule (rule.id)}
                     <div class="sidebar-rule-chip">
-                      <strong>{rule.icon} {rule.nameHu}</strong>
+                      <strong class="inline-flex">
+                        <AppIcon name={rule.icon} size={16} color="#f7d117" />
+                        <span>{rule.nameHu}</span>
+                      </strong>
                       <span>{rule.shortDescHu}</span>
                     </div>
                   {/each}
@@ -475,7 +512,10 @@
               {/if}
 
               {#if gameState.phase === 'ROUND_RESOLVE'}
-                <div class="time-up-banner">⏰ LEJÁRT AZ IDŐ!</div>
+                <div class="time-up-banner inline-flex">
+                  <AppIcon name="timer" size={18} />
+                  <span>LEJÁRT AZ IDŐ!</span>
+                </div>
               {/if}
             </div>
 
@@ -492,20 +532,36 @@
             <div class="action-card">
               <div class="action-top">
                 <span
-                  class="mode-tag huge"
+                  class="mode-tag huge inline-flex"
                   style="background: {modeBadgeColor(gameState.turn.selectedMode)};"
                 >
-                  {gameState.turn.selectedMode === 'draw'
-                    ? '🖊️ RAJZOLÁS (FIZIKAI TÁBLA)'
-                    : gameState.turn.selectedMode === 'explain'
-                      ? '🗣️ KÖRÜLÍRÁS'
-                      : '🎭 MUTOGATÁS'}
+                  <AppIcon
+                    name={gameState.turn.selectedMode === 'draw'
+                      ? 'whiteboard'
+                      : gameState.turn.selectedMode === 'explain'
+                        ? 'explain'
+                        : 'mime'}
+                    size={26}
+                  />
+                  <span>
+                    {gameState.turn.selectedMode === 'draw'
+                      ? 'RAJZOLÁS (FIZIKAI TÁBLA)'
+                      : gameState.turn.selectedMode === 'explain'
+                        ? 'KÖRÜLÍRÁS'
+                        : 'MUTOGATÁS'}
+                  </span>
                 </span>
                 {#if gameState.turn.isBarrierChallenge}
-                  <span class="barrier-banner inline">🚧 S-SOROMPÓ FELADVÁNY!</span>
+                  <span class="barrier-banner inline inline-flex">
+                    <AppIcon name="barricade" size={20} color="#f7d117" />
+                    <span>S-SOROMPÓ FELADVÁNY!</span>
+                  </span>
                 {/if}
                 {#if gameState.turn.isOpenRound}
-                  <span class="open-round-banner inline">🔥 NYÍLT KÖR — MINDENKI TIPPEL!</span>
+                  <span class="open-round-banner inline inline-flex">
+                    <AppIcon name="fire" size={20} />
+                    <span>NYÍLT KÖR — MINDENKI TIPPEL!</span>
+                  </span>
                 {/if}
               </div>
 
@@ -526,9 +582,15 @@
               </div>
 
               {#if gameState.turn.pausedRemainingMs !== null}
-                <div class="pause-pill">⏸ IDŐZÍTŐ MEGÁLLÍTVA</div>
+                <div class="pause-pill inline-flex">
+                  <AppIcon name="pause" size={16} weight="bold" />
+                  <span>IDŐZÍTŐ MEGÁLLÍTVA</span>
+                </div>
               {:else if gameState.phase === 'ROUND_RESOLVE'}
-                <div class="time-up-banner">⏰ LEJÁRT AZ IDŐ — ELBÍRÁLÁS!</div>
+                <div class="time-up-banner inline-flex">
+                  <AppIcon name="timer" size={18} />
+                  <span>LEJÁRT AZ IDŐ — ELBÍRÁLÁS!</span>
+                </div>
               {/if}
 
               <div class="action-meta">
@@ -542,7 +604,9 @@
                 <div class="active-rules-callout">
                   {#each activeRuleMetas as rule (rule.id)}
                     <div class="rule-callout-item">
-                      <span class="rule-icon">{rule.icon}</span>
+                      <span class="rule-icon">
+                        <AppIcon name={rule.icon} size={28} color="#f7d117" />
+                      </span>
                       <div>
                         <strong>{rule.nameHu}</strong>
                         <div class="rule-desc">{rule.shortDescHu}</div>
@@ -556,7 +620,9 @@
         {:else if gameState.phase === 'STEAL_PHASE'}
           <section class="result-overlay">
             <div class="result-card steal">
-              <div class="result-emoji">🏴‍☠️</div>
+              <div class="result-icon steal">
+                <AppIcon name="sword" size={64} color="#fb923c" />
+              </div>
               <h2>RABLÁSI LEHETŐSÉG!</h2>
               <p>
                 A többi csapat tehet <strong>1-1 azonnali tippet</strong> a pontok feléért!
@@ -568,8 +634,12 @@
           {@const out = gameState.turn.lastOutcome}
           <section class="result-overlay">
             <div class="result-card" class:success={out.result !== 'fail'} class:fail={out.result === 'fail'}>
-              <div class="result-emoji">
-                {out.result === 'success' ? '🎉' : out.result === 'stolen' ? '🏴‍☠️' : '😬'}
+              <div class="result-icon">
+                <AppIcon
+                  name={out.result === 'success' ? 'check' : out.result === 'stolen' ? 'sword' : 'x-circle'}
+                  size={64}
+                  color={out.result === 'success' ? '#4ade80' : out.result === 'stolen' ? '#fb923c' : '#f87171'}
+                />
               </div>
               <div class="revealed-word-label">A feladvány ez volt:</div>
               <div class="revealed-word">{out.revealedWord}</div>
@@ -581,7 +651,9 @@
           {@const winner = gameState.teams.find((t) => t.id === gameState!.winnerTeamId)}
           <section class="result-overlay">
             <div class="result-card victory" style="border-color: {winner?.color ?? '#f7d117'};">
-              <div class="result-emoji">🏆</div>
+              <div class="result-icon">
+                <AppIcon name="trophy" size={72} color="#f7d117" />
+              </div>
               <h2>{winner?.name ?? 'Győztes csapat'} NYERT!</h2>
               {#if gameState.turn?.lastOutcome?.revealedWord}
                 <div class="revealed-word-label">Utolsó feladvány:</div>
@@ -717,6 +789,22 @@
     border-radius: 999px;
     font-size: 0.92rem;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .inline-flex {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  .summary-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .audio-btn.enabled {
@@ -870,6 +958,9 @@
     background: rgba(255, 255, 255, 0.13);
     font-weight: 600;
     font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .player-pill.offline {
@@ -903,6 +994,9 @@
     border-radius: 999px;
     font-weight: 700;
     font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   /* Turn Banner inside Center Island */
@@ -1245,8 +1339,10 @@
     border-color: #f97316;
   }
 
-  .result-emoji {
-    font-size: 4rem;
+  .result-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     line-height: 1;
   }
 

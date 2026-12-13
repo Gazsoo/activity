@@ -5,7 +5,7 @@ export const stealRoundRule: IRulePlugin = {
     id: 'steal-round',
     nameHu: 'Rablás (Steal)',
     shortDescHu: 'Ha a csapat elbukja a kört, a többi csapat 1 gyors tippel elrabolhatja a pont felét!',
-    icon: '🏴‍☠️',
+    icon: 'sword',
     category: 'phase',
     compatibleModes: ['draw', 'explain', 'mime'],
     scopes: ['game', 'mid-game'],

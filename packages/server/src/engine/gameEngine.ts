@@ -287,7 +287,7 @@ export class GameEngine {
     target.connected = true;
     this.tokenToPlayerId.set(freshToken, target.id);
 
-    this.setToast(`🔄 ${target.name} visszacsatlakozott a helyére!`, 'info');
+    this.setToast(`${target.name} visszacsatlakozott a helyére!`, 'info');
     this.emitState();
     this.emitPrivateState();
     return {
@@ -327,7 +327,7 @@ export class GameEngine {
     for (const p of this.players.values()) {
       p.isHost = p.id === claimant.id;
     }
-    this.setToast(`👑 ${claimant.name} átvette a Host szerepet!`, 'info');
+    this.setToast(`${claimant.name} átvette a Host szerepet!`, 'info');
     this.emitState();
     this.emitPrivateState();
   }
@@ -554,7 +554,7 @@ export class GameEngine {
         source: 'mid-game',
         remainingRounds: input.remainingRounds,
       });
-      this.setToast(`Aktív szabály hozzáadva: ${plugin.meta.icon} ${plugin.meta.nameHu}`, 'info');
+      this.setToast(`Aktív szabály hozzáadva: ${plugin.meta.nameHu}`, 'info');
     } else {
       this.setToast(`Szabály kikapcsolva: ${plugin.meta.nameHu}`, 'info');
     }
@@ -597,7 +597,7 @@ export class GameEngine {
       this.recomputeCurrentTurnRules();
     }
 
-    this.setToast(`Véletlen nehezítés kisorsolva: ${picked.meta.icon} ${picked.meta.nameHu}!`, 'warning');
+    this.setToast(`Véletlen nehezítés kisorsolva: ${picked.meta.nameHu}!`, 'warning');
     this.hooks.onSfxCue?.('special');
     this.emitState();
   }
@@ -739,12 +739,12 @@ export class GameEngine {
     this.phase = 'PRE_ROUND';
 
     if (this.turn.isBarrierChallenge) {
-      this.setToast('🚧 S-SOROMPÓ FELADVÁNY — találd ki az áttöréshez!', 'warning');
+      this.setToast('S-SOROMPÓ FELADVÁNY — találd ki az áttöréshez!', 'warning');
       this.hooks.onSfxCue?.('special');
     } else if (turnRolledRules.length > 0) {
       const plugin = this.registry.getRulePlugin(turnRolledRules[0].pluginId);
       if (plugin) {
-        this.setToast(`Extra szabály ebben a körben: ${plugin.meta.icon} ${plugin.meta.nameHu}!`, 'warning');
+        this.setToast(`Extra szabály ebben a körben: ${plugin.meta.nameHu}!`, 'warning');
         this.hooks.onSfxCue?.('special');
       }
     } else if (this.turn.isOpenRound) {
@@ -871,9 +871,9 @@ export class GameEngine {
       const bonusNote = handicapBonus > 0 ? ` (+${handicapBonus} nehezítés bónusz!)` : '';
       let reasonHu = `${winnerTeam.name} kitalálta! +${actualSteps} lépés${bonusNote}`;
       if (move.stoppedAtBarrier) {
-        reasonHu = `🚧 ${winnerTeam.name} megállt az S-sorompónál! Csak egy nehezebb S-feladvánnyal juthat át!`;
+        reasonHu = `${winnerTeam.name} megállt az S-sorompónál! Csak egy nehezebb S-feladvánnyal juthat át!`;
       } else if (clearedBarrier) {
-        reasonHu = `🚧💥 ${winnerTeam.name} áttörte az S-sorompót! +${actualSteps} lépés${bonusNote}`;
+        reasonHu = `${winnerTeam.name} áttörte az S-sorompót! +${actualSteps} lépés${bonusNote}`;
       }
 
       const outcome: TurnOutcome = {
@@ -892,15 +892,15 @@ export class GameEngine {
         this.winnerTeamId = winnerTeam.id;
         this.phase = 'GAME_OVER';
         this.hooks.onSfxCue?.('victory');
-        this.setToast(`🏆 ${winnerTeam.name} megnyerte a játékot!`, 'success');
+        this.setToast(`${winnerTeam.name} megnyerte a játékot!`, 'success');
       } else {
         this.phase = 'SCORING';
         if (move.stoppedAtBarrier) {
           this.hooks.onSfxCue?.('special');
-          this.setToast(`🚧 ${winnerTeam.name} elérte az S-sorompót!`, 'warning');
+          this.setToast(`${winnerTeam.name} elérte az S-sorompót!`, 'warning');
         } else if (clearedBarrier) {
           this.hooks.onSfxCue?.('success');
-          this.setToast(`🚧💥 ${winnerTeam.name} áttörte az S-sorompót!`, 'success');
+          this.setToast(`${winnerTeam.name} áttörte az S-sorompót!`, 'success');
         } else {
           this.hooks.onSfxCue?.('success');
         }
@@ -1017,7 +1017,7 @@ export class GameEngine {
       this.scheduleRoundTimer(resumeMs);
     }
 
-    this.setToast(`↩️ Visszalépés: ${snap.labelHu}`, 'undo');
+    this.setToast(`Visszalépés: ${snap.labelHu}`, 'undo');
     this.hooks.onSfxCue?.('undo');
     this.hooks.onCanvasSync?.(this.getStrokes());
     this.emitState();
@@ -1202,7 +1202,7 @@ export class GameEngine {
     const barrierFailNote = this.turn?.isBarrierChallenge
       ? ' Nem sikerült áttörni az S-sorompón!'
       : '';
-    const stealBarrierNote = stealStoppedAtBarrier ? ' (🚧 megállt az S-sorompónál!)' : '';
+    const stealBarrierNote = stealStoppedAtBarrier ? ' (megállt az S-sorompónál!)' : '';
     const outcome: TurnOutcome = {
       result: stealingTeam ? 'stolen' : 'fail',
       winningTeamId: stealingTeam ? stealingTeam.id : null,
@@ -1211,7 +1211,7 @@ export class GameEngine {
       revealedWord,
       stoppedAtBarrier: stealStoppedAtBarrier,
       reasonHu: stealingTeam
-        ? `🏴‍☠️ ${stealingTeam.name} elrabolta! +${stealingDelta} lépés${stealBarrierNote}${penaltyText}`
+        ? `${stealingTeam.name} elrabolta! +${stealingDelta} lépés${stealBarrierNote}${penaltyText}`
         : `Nem sikerült kitalálni.${barrierFailNote}${penaltyText}`,
     };
 
@@ -1223,7 +1223,7 @@ export class GameEngine {
       this.winnerTeamId = stealingTeam.id;
       this.phase = 'GAME_OVER';
       this.hooks.onSfxCue?.('victory');
-      this.setToast(`🏆 ${stealingTeam.name} rablással megnyerte a játékot!`, 'success');
+      this.setToast(`${stealingTeam.name} rablással megnyerte a játékot!`, 'success');
     } else {
       this.phase = 'SCORING';
       this.hooks.onSfxCue?.(stealingTeam ? 'success' : 'fail');
@@ -1334,7 +1334,7 @@ export class GameEngine {
       id: `fallback:${this.now()}`,
       word: options?.specialOnly ? 'imposztor-szindróma' : 'halogatás',
       difficulty,
-      category: options?.specialOnly ? '🚧 S-Feladvány' : 'Alap',
+      category: options?.specialOnly ? 'S-Feladvány' : 'Alap',
       packId: 'fallback',
       isSpecialChallenge: Boolean(options?.specialOnly),
     };
@@ -1363,7 +1363,7 @@ export class GameEngine {
         this.phase = 'ROUND_RESOLVE';
         this.turn.timerEndAt = null;
         this.hooks.onSfxCue?.('fail');
-        this.setToast('⏰ Lejárt az idő! Bíráljátok el a kört!', 'warning');
+        this.setToast('Lejárt az idő! Bíráljátok el a kört!', 'warning');
         this.emitState();
       }
     }, Math.max(0, ms));

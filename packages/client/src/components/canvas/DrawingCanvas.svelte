@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { CanvasConstraints, StrokePacket } from '@activity/shared';
+  import AppIcon from '../ui/AppIcon.svelte';
 
   interface Props {
     strokes: StrokePacket[];
@@ -266,18 +267,20 @@
       <button
         type="button"
         class="tool-btn"
+        aria-label="Utolsó vonal visszavonása"
         disabled={disabled || constraints.disableUndo || strokes.length === 0}
         onclick={onUndo}
       >
-        ↩️
+        <AppIcon name="undo" size={18} weight="bold" />
       </button>
       <button
         type="button"
         class="tool-btn"
+        aria-label="Rajztábla törlése"
         disabled={disabled || constraints.disableEraser || strokes.length === 0}
         onclick={onClear}
       >
-        🗑️
+        <AppIcon name="trash" size={18} weight="bold" />
       </button>
     </div>
   </div>
@@ -294,14 +297,17 @@
 
     {#if constraints.blindOnPhone}
       <div class="canvas-veil">
-        <div class="veil-icon">🙈</div>
+        <div class="veil-icon"><AppIcon name="eye-slash" size={44} /></div>
         <strong>VAKRAJZ AKTÍV!</strong>
         <span>Rajzolj ide — csak a TV-n látszik!</span>
       </div>
     {/if}
 
     {#if constraints.singleStroke && localSingleStrokeLocked}
-      <div class="canvas-lock-pill">〰️ Egy vonal elhasználva — rajztábla lezárva</div>
+      <div class="canvas-lock-pill">
+        <AppIcon name="scribble-loop" size={16} />
+        <span>Egy vonal elhasználva — rajztábla lezárva</span>
+      </div>
     {/if}
   </div>
 </div>
@@ -406,7 +412,7 @@
     bottom: 10px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(17, 24, 39, 0.9);
+    background: rgba(17, 24, 39, 0.92);
     color: #fde68a;
     padding: 6px 14px;
     border-radius: 999px;
@@ -414,5 +420,8 @@
     font-weight: 700;
     pointer-events: none;
     white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 </style>
