@@ -13,6 +13,7 @@
   import { createActivitySocket, type ActivitySocket } from '../lib/socket.js';
   import DrawingCanvas from '../components/canvas/DrawingCanvas.svelte';
   import HostDrawer from '../components/play/HostDrawer.svelte';
+  import LobbySetup from '../components/play/LobbySetup.svelte';
   import AppIcon from '../components/ui/AppIcon.svelte';
 
   const STORAGE_TOKEN_KEY = 'activity_session_token';
@@ -36,7 +37,6 @@
   let claimingHost = $state(false);
 
   // Single-phone pass-and-play UI state
-  let virtualPlayerInputs = $state<Record<string, string>>({});
   let revealedCardKey = $state<string | null>(null);
   let hideWordDuringRound = $state(false);
 
@@ -196,16 +196,10 @@
     socket?.emit('player:switchTeam', { teamId }, handleAck);
   }
 
-  function addVirtualPlayer(teamId: string) {
-    const raw = (virtualPlayerInputs[teamId] ?? '').trim();
+  function addVirtualPlayer(teamId: string, name: string) {
+    const raw = name.trim();
     if (!raw || !socket) return;
-    socket.emit('host:addVirtualPlayer', { name: raw, teamId }, (ack) => {
-      if (!ack.ok) {
-        showError(ack.error ?? 'Nem sikerült hozzáadni a játékost.');
-        return;
-      }
-      virtualPlayerInputs = { ...virtualPlayerInputs, [teamId]: '' };
-    });
+    socket.emit('host:addVirtualPlayer', { name: raw, teamId }, handleAck);
   }
 
   function updateSettings(patch: Parameters<ActivitySocket['emit']>[1]) {
@@ -522,330 +516,21 @@
     {:else if !gameState}
       <div class="card center">Szinkronizálás...</div>
     {:else if gameState.phase === 'LOBBY'}
-      <!-- Lobby: Team Picker -->
-      <section class="card">
-        <div class="section-head">
-          <h2>Csapatválasztás</h2>
-          {#if isHost && gameState.teams.length < 4}
-            <button
-              type="button"
-              class="mini-action"
-              onclick={() => socket?.emit('host:addTeam', {}, handleAck)}
-            >
-              + Csapat
-            </button>
-          {/if}
-        </div>
-
-        <div class="teams-list">
-          {#each gameState.teams as team (team.id)}
-            {@const isMine = me?.teamId === team.id}
-            <div
-              class="team-card"
-              class:mine={isMine}
-              style="border-left-color: {team.color};"
-            >
-              <div class="team-card-top">
-                <button type="button" class="team-select-btn" onclick={() => switchTeam(team.id)}>
-                  <span class="swatch" style="background: {team.color};"></span>
-                  <strong>{team.name}</strong>
-                  {#if isMine}
-                    <span class="mine-tag">Itt vagy</span>
-                  {/if}
-                </button>
-                {#if isHost && gameState.teams.length > 2}
-                  <button
-                    type="button"
-                    class="remove-team-btn"
-                    aria-label="Csapat törlése"
-                    onclick={() => socket?.emit('host:removeTeam', { teamId: team.id }, handleAck)}
-                  >
-                    <AppIcon name="x" size={14} weight="bold" />
-                  </button>
-                {/if}
-              </div>
-
-              <div class="team-members">
-                {#if team.playerIds.length === 0}
-                  <span class="muted small">
-                    {isSinglePhone ? 'Név nélkül is játszható' : 'Üres csapat'}
-                  </span>
-                {:else}
-                  {#each team.playerIds as pid (pid)}
-                    {@const p = gameState.players.find((pl) => pl.id === pid)}
-                    {#if p}
-                      <span class="member-pill">
-                        {#if p.isHost}
-                          <AppIcon name="crown" size={13} color="#f7d117" />
-                        {/if}
-                        <span>{p.name}</span>
-                        {#if isHost && p.isVirtual}
-                          <button
-                            type="button"
-                            class="pill-remove"
-                            aria-label="{p.name} törlése"
-                            onclick={() => socket?.emit('host:kickPlayer', { playerId: p.id }, handleAck)}
-                          >
-                            <AppIcon name="x" size={11} weight="bold" />
-                          </button>
-                        {/if}
-                      </span>
-                    {/if}
-                  {/each}
-                {/if}
-              </div>
-
-              {#if isHost && isSinglePhone}
-                <form
-                  class="virtual-add-row"
-                  onsubmit={(e) => {
-                    e.preventDefault();
-                    addVirtualPlayer(team.id);
-                  }}
-                >
-                  <input
-                    type="text"
-                    placeholder="Játékos neve (opcionális)"
-                    maxlength="24"
-                    value={virtualPlayerInputs[team.id] ?? ''}
-                    oninput={(e) => {
-                      virtualPlayerInputs = {
-                        ...virtualPlayerInputs,
-                        [team.id]: e.currentTarget.value,
-                      };
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    class="mini-action"
-                    disabled={!(virtualPlayerInputs[team.id] ?? '').trim()}
-                  >
-                    + Név
-                  </button>
-                </form>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      </section>
-
-      <!-- Host Lobby Setup -->
-      {#if isHost}
-        <section class="card host-setup-card">
-          <h2 class="inline-flex"><AppIcon name="crown" size={20} color="#f7d117" /> Játék beállítások</h2>
-
-          <div class="field">
-            <span>Telefonok száma (Vezérlés módja)</span>
-            <div class="seg-row">
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.controllerMode === 'multi-phone'}
-                onclick={() => updateSettings({ controllerMode: 'multi-phone' })}
-              >
-                <AppIcon name="phones" size={16} />
-                <span>Több telefon</span>
-              </button>
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.controllerMode === 'single-phone'}
-                onclick={() => updateSettings({ controllerMode: 'single-phone' })}
-              >
-                <AppIcon name="handshake" size={16} />
-                <span>Egy telefon (Kézről kézre)</span>
-              </button>
-            </div>
-            {#if isSinglePhone}
-              <small class="muted">
-                Csak ez az egy telefon kell! Minden körben add át a soron lévő előadónak — a
-                feladvány érintésre jelenik meg, hogy senki ne leshessen bele.
-              </small>
-            {/if}
-          </div>
-
-          <label class="field">
-            <span>Pontozási stratégia</span>
-            <select
-              value={gameState.settings.scoringStrategyId}
-              onchange={(e) => updateSettings({ scoringStrategyId: e.currentTarget.value })}
-            >
-              {#each gameState.catalog.scoringStrategies as s (s.id)}
-                <option value={s.id}>{s.nameHu}</option>
-              {/each}
-            </select>
-            <small class="muted">
-              {gameState.catalog.scoringStrategies.find(
-                (s) => s.id === gameState!.settings.scoringStrategyId,
-              )?.descriptionHu}
-            </small>
-          </label>
-
-          <div class="field">
-            <span>Pályahossz</span>
-            <div class="seg-row">
-              {#each [24, 42, 56] as len (len)}
-                <button
-                  type="button"
-                  class="seg-btn"
-                  class:active={gameState.settings.boardLength === len}
-                  onclick={() => updateSettings({ boardLength: len })}
-                >
-                  {len === 24 ? 'Gyors (24)' : len === 42 ? 'Klasszikus (42)' : 'Maraton (56)'}
-                </button>
-              {/each}
-            </div>
-          </div>
-
-          <div class="field">
-            <span>Rajzolás módja</span>
-            <div class="seg-row">
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.drawingMedium === 'screen'}
-                onclick={() => updateSettings({ drawingMedium: 'screen' })}
-              >
-                <AppIcon name="phone" size={16} />
-                <span>Telefonon (TV-re tükrözve)</span>
-              </button>
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.drawingMedium === 'whiteboard'}
-                onclick={() => updateSettings({ drawingMedium: 'whiteboard' })}
-              >
-                <AppIcon name="whiteboard" size={16} />
-                <span>Fizikai rajztábla (Whiteboard)</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
-            <span>Szócsomagok (Magyar)</span>
-            <div class="check-grid">
-              {#each gameState.catalog.wordPacks as pack (pack.id)}
-                {@const enabled = gameState.settings.enabledWordPackIds.includes(pack.id)}
-                <button
-                  type="button"
-                  class="toggle-card"
-                  class:active={enabled}
-                  onclick={() => togglePack(pack.id)}
-                >
-                  <strong class="inline-flex">
-                    {#if enabled}
-                      <AppIcon name="check" size={16} color="#4ade80" />
-                    {/if}
-                    <span>{pack.nameHu}</span>
-                  </strong>
-                  <small>{pack.descriptionHu}</small>
-                </button>
-              {/each}
-            </div>
-          </div>
-
-          <div class="field">
-            <span>Véletlen extra nehezítések</span>
-            <div class="seg-row">
-              <button
-                type="button"
-                class="seg-btn"
-                class:active={gameState.settings.randomRuleFrequency === 'off'}
-                onclick={() => updateSettings({ randomRuleFrequency: 'off' })}
-              >
-                Kikapcsolva
-              </button>
-              <button
-                type="button"
-                class="seg-btn"
-                class:active={gameState.settings.randomRuleFrequency === 'special-only'}
-                onclick={() => updateSettings({ randomRuleFrequency: 'special-only' })}
-              >
-                Csak „S” mezőn
-              </button>
-              <button
-                type="button"
-                class="seg-btn"
-                class:active={gameState.settings.randomRuleFrequency === 'every-round'}
-                onclick={() => updateSettings({ randomRuleFrequency: 'every-round' })}
-              >
-                Minden körben
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
-            <span>„S” mező & nyíl hatása</span>
-            <div class="seg-row">
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.specialTileBehavior === 'barrier'}
-                onclick={() => updateSettings({ specialTileBehavior: 'barrier' })}
-              >
-                <AppIcon name="barricade" size={16} />
-                <span>S-Sorompó</span>
-              </button>
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.specialTileBehavior === 'random-rule'}
-                onclick={() => updateSettings({ specialTileBehavior: 'random-rule' })}
-              >
-                <AppIcon name="dice" size={16} />
-                <span>Véletlen nehezítés</span>
-              </button>
-              <button
-                type="button"
-                class="seg-btn inline-flex"
-                class:active={gameState.settings.specialTileBehavior === 'open-round'}
-                onclick={() => updateSettings({ specialTileBehavior: 'open-round' })}
-              >
-                <AppIcon name="fire" size={16} />
-                <span>Nyílt kör</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
-            <span>Kezdő extra szabályok (opcionális)</span>
-            <div class="check-grid">
-              {#each gameState.catalog.rulePlugins.filter(
-                (p) =>
-                  p.scopes.includes('game') &&
-                  (gameState!.settings.drawingMedium === 'screen' || !p.requiresDigitalCanvas),
-              ) as plugin (plugin.id)}
-                {@const active = gameState.settings.globalRuleIds.includes(plugin.id)}
-                <button
-                  type="button"
-                  class="toggle-card"
-                  class:active
-                  onclick={() => toggleGlobalRule(plugin.id)}
-                >
-                  <strong class="inline-flex">
-                    <AppIcon name={plugin.icon} size={17} color="#f7d117" />
-                    <span>{plugin.nameHu}</span>
-                  </strong>
-                  <small>{plugin.shortDescHu}</small>
-                </button>
-              {/each}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            class="btn-primary big inline-flex"
-            onclick={() => socket?.emit('host:startGame', handleAck)}
-          >
-            <AppIcon name="rocket" size={20} />
-            <span>JÁTÉK INDÍTÁSA</span>
-          </button>
-        </section>
-      {:else}
-        <section class="card center muted">
-          Várakozás a Hostra, hogy elindítsa a játékot...
-        </section>
-      {/if}
+      <LobbySetup
+        {gameState}
+        {me}
+        {isHost}
+        onSwitchTeam={switchTeam}
+        onAddTeam={() => socket?.emit('host:addTeam', {}, handleAck)}
+        onRemoveTeam={(teamId) => socket?.emit('host:removeTeam', { teamId }, handleAck)}
+        onAddVirtualPlayer={addVirtualPlayer}
+        onRemoveVirtualPlayer={(playerId) =>
+          socket?.emit('host:kickPlayer', { playerId }, handleAck)}
+        onUpdateSettings={(patch) => updateSettings(patch)}
+        onTogglePack={togglePack}
+        onToggleGlobalRule={toggleGlobalRule}
+        onStartGame={() => socket?.emit('host:startGame', handleAck)}
+      />
     {:else if gameState.phase === 'TURN_SETUP' && gameState.turn}
       <!-- Turn Setup -->
       <section class="card">
@@ -1730,132 +1415,12 @@
     width: 100%;
   }
 
-  .section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .mini-action {
-    border: 1px solid #5fb3d9;
-    background: rgba(95, 179, 217, 0.15);
-    color: #bae6fd;
-    padding: 5px 11px;
-    border-radius: 999px;
-    font-weight: 800;
-    font-size: 0.82rem;
-  }
-
-  .teams-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .team-card {
-    background: #0f172a;
-    border-radius: 14px;
-    border-left: 6px solid #fff;
-    padding: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  }
-
-  .team-card.mine {
-    box-shadow: 0 0 0 2px #f7d117;
-  }
-
-  .team-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .team-select-btn {
-    border: none;
-    background: transparent;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 1rem;
-    padding: 0;
-    flex: 1;
-    text-align: left;
-  }
-
   .swatch {
     width: 14px;
     height: 14px;
     border-radius: 50%;
     display: inline-block;
     flex-shrink: 0;
-  }
-
-  .mine-tag {
-    font-size: 0.72rem;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #f7d117;
-    color: #111827;
-    font-weight: 800;
-  }
-
-  .remove-team-btn {
-    border: none;
-    background: rgba(239, 68, 68, 0.25);
-    color: #fecaca;
-    border-radius: 8px;
-    padding: 4px 8px;
-  }
-
-  .team-members {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .member-pill {
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: #1e293b;
-    font-size: 0.85rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .pill-remove {
-    border: none;
-    background: rgba(239, 68, 68, 0.3);
-    color: #fecaca;
-    border-radius: 50%;
-    width: 18px;
-    height: 18px;
-    font-size: 0.7rem;
-    padding: 0;
-    line-height: 1;
-  }
-
-  .virtual-add-row {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-  }
-
-  .virtual-add-row input {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border: 1px solid #334155;
-    background: #1e293b;
-    color: #fff;
-    font-size: 0.86rem;
   }
 
   .handoff-banner {
@@ -1912,65 +1477,6 @@
     font-weight: 800;
     font-size: 0.9rem;
     color: #fde68a;
-  }
-
-  .field select {
-    padding: 11px 12px;
-    border-radius: 10px;
-    background: #0f172a;
-    color: #fff;
-    border: 1px solid #475569;
-    font-size: 0.95rem;
-  }
-
-  .seg-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
-    gap: 8px;
-  }
-
-  .seg-btn {
-    border: 1px solid #475569;
-    background: #0f172a;
-    color: #e2e8f0;
-    padding: 10px 8px;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 0.84rem;
-  }
-
-  .seg-btn.active {
-    background: #f7d117;
-    color: #111827;
-    border-color: #f7d117;
-  }
-
-  .check-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .toggle-card {
-    text-align: left;
-    padding: 11px 13px;
-    border-radius: 12px;
-    background: #0f172a;
-    border: 2px solid #334155;
-    color: #fff;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .toggle-card.active {
-    border-color: #22c55e;
-    background: rgba(34, 197, 94, 0.14);
-  }
-
-  .toggle-card small {
-    color: #94a3b8;
-    font-size: 0.8rem;
   }
 
   .turn-pill {
