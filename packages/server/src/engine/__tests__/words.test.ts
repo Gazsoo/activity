@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadJsonWordPacksFromDirs } from '../words/jsonPackProvider.js';
+import { WordPackEntrySchema, WordPackFileSchema } from '@activity/shared';
+import { JsonWordPackProvider, loadJsonWordPacksFromDirs } from '../words/jsonPackProvider.js';
 import { AbsurdComboWordProvider } from '../words/absurdComboProvider.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,5 +57,86 @@ describe('Hungarian Word Packs & Providers', () => {
     expect(easy.word.split(' ').length).toBeGreaterThanOrEqual(2);
     expect(medium.word.split(' ').length).toBeGreaterThanOrEqual(2);
     expect(hard.word.split(' ').length).toBeGreaterThanOrEqual(4); // includes location twist
+  });
+
+  it('selects and reports cards based on per-mode difficultyByMode ratings', () => {
+    const pack = WordPackFileSchema.parse({
+      id: 'per-mode-test',
+      nameHu: 'Teszt',
+      descriptionHu: 'Módonkénti nehézség teszt',
+      entries: [
+        {
+          word: 'infláció',
+          difficultyByMode: { draw: 3, explain: 4, mime: 5 },
+          category: 'Társadalom',
+        },
+        {
+          word: 'csuklás',
+          difficultyByMode: { draw: 5, explain: 4, mime: 3 },
+          category: 'Hétköznapi',
+        },
+      ],
+    });
+    const provider = new JsonWordPackProvider(pack);
+
+    const easyDraw = provider.drawCard(3, 'draw', new Set(), () => 0);
+    expect(easyDraw?.word).toBe('infláció');
+    expect(easyDraw?.difficulty).toBe(3);
+
+    const hardDraw = provider.drawCard(5, 'draw', new Set(), () => 0);
+    expect(hardDraw?.word).toBe('csuklás');
+    expect(hardDraw?.difficulty).toBe(5);
+
+    const easyMime = provider.drawCard(3, 'mime', new Set(), () => 0);
+    expect(easyMime?.word).toBe('csuklás');
+    expect(easyMime?.difficulty).toBe(3);
+
+    const hardMime = provider.drawCard(5, 'mime', new Set(), () => 0);
+    expect(hardMime?.word).toBe('infláció');
+    expect(hardMime?.difficulty).toBe(5);
+
+    // specialOnly fallback uses difficulty-5 cards for the requested mode
+    const specialForMime = provider.drawCard(5, 'mime', new Set(), () => 0, {
+      specialOnly: true,
+    });
+    expect(specialForMime?.word).toBe('infláció');
+    expect(specialForMime?.difficulty).toBe(5);
+  });
+
+  it('supports legacy difficulty field, partial overrides, and validates complete coverage', () => {
+    // Legacy single difficulty still valid
+    const legacy = WordPackFileSchema.parse({
+      id: 'legacy-test',
+      nameHu: 'Régi',
+      descriptionHu: 'Visszafelé kompatibilitás',
+      entries: [
+        {
+          word: 'teszt',
+          difficulty: 4,
+          difficultyByMode: { mime: 5 },
+          category: 'Teszt',
+        },
+      ],
+    });
+    const provider = new JsonWordPackProvider(legacy);
+    expect(provider.drawCard(4, 'draw', new Set(), () => 0)?.difficulty).toBe(4);
+    expect(provider.drawCard(5, 'mime', new Set(), () => 0)?.difficulty).toBe(5);
+
+    // Missing mode rating without fallback difficulty is rejected
+    const missingMode = WordPackEntrySchema.safeParse({
+      word: 'hiányos',
+      difficultyByMode: { draw: 3, explain: 4 },
+      category: 'Teszt',
+    });
+    expect(missingMode.success).toBe(false);
+
+    // Mode-restricted entry only requires ratings for its allowed modes
+    const restricted = WordPackEntrySchema.safeParse({
+      word: 'csak-rajz',
+      modes: ['draw'],
+      difficultyByMode: { draw: 3 },
+      category: 'Teszt',
+    });
+    expect(restricted.success).toBe(true);
   });
 });

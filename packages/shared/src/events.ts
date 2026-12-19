@@ -9,6 +9,11 @@ import type {
 
 export const ActivityModeSchema = z.enum(['draw', 'explain', 'mime']);
 export const DifficultySchema = z.union([z.literal(3), z.literal(4), z.literal(5)]);
+export const ModeDifficultySchema = z.object({
+  draw: DifficultySchema.optional(),
+  explain: DifficultySchema.optional(),
+  mime: DifficultySchema.optional(),
+});
 
 export const JoinPlayerSchema = z.object({
   name: z.string().trim().min(1).max(24),
@@ -128,15 +133,33 @@ export const CursorUpdateSchema = z
   })
   .nullable();
 
-export const WordPackEntrySchema = z.object({
-  word: z.string().trim().min(1).max(120),
-  difficulty: DifficultySchema,
-  category: z.string().trim().min(1).max(40),
-  modes: z.array(ActivityModeSchema).min(1).optional(),
-  forbiddenWords: z.array(z.string().trim().min(1)).optional(),
-  openRound: z.boolean().optional(),
-  specialChallenge: z.boolean().optional(),
-});
+export const WordPackEntrySchema = z
+  .object({
+    word: z.string().trim().min(1).max(120),
+    difficulty: DifficultySchema.optional(),
+    difficultyByMode: ModeDifficultySchema.optional(),
+    category: z.string().trim().min(1).max(40),
+    modes: z.array(ActivityModeSchema).min(1).optional(),
+    forbiddenWords: z.array(z.string().trim().min(1)).optional(),
+    openRound: z.boolean().optional(),
+    specialChallenge: z.boolean().optional(),
+  })
+  .superRefine((entry, ctx) => {
+    if (entry.difficulty !== undefined) return;
+    const modesToCheck: Array<'draw' | 'explain' | 'mime'> = entry.modes ?? [
+      'draw',
+      'explain',
+      'mime',
+    ];
+    const missing = modesToCheck.filter((m) => entry.difficultyByMode?.[m] === undefined);
+    if (missing.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Provide either "difficulty" or "difficultyByMode" covering: ${missing.join(', ')}`,
+        path: ['difficultyByMode'],
+      });
+    }
+  });
 
 export const WordPackFileSchema = z.object({
   id: z.string().trim().min(1).max(48),

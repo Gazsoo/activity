@@ -428,9 +428,6 @@
                   {#if gameState.turn.selectedOption}
                     <span class="points-tag">{gameState.turn.selectedOption.labelHu}</span>
                   {/if}
-                  {#if gameState.turn.cardCategory}
-                    <span class="category-tag">Téma: {gameState.turn.cardCategory}</span>
-                  {/if}
                 </div>
                 {#if gameState.turn.isOpenRound}
                   <div class="open-round-banner inline-flex">
@@ -492,9 +489,6 @@
                 <div class="meta-team" style="color: {activeTeam?.color};">
                   {activeTeam?.name} • {performerDisplayName}
                 </div>
-                {#if gameState.turn.cardCategory}
-                  <div class="meta-cat">Téma: {gameState.turn.cardCategory}</div>
-                {/if}
                 {#if gameState.turn.selectedOption}
                   <div class="meta-pts">{gameState.turn.selectedOption.labelHu}</div>
                 {/if}
@@ -613,9 +607,6 @@
 
               <div class="action-meta">
                 <strong>{activeTeam?.name}</strong> • {performerDisplayName}
-                {#if gameState.turn.cardCategory}
-                  • Téma: <strong>{gameState.turn.cardCategory}</strong>
-                {/if}
               </div>
 
               {#if activeRuleMetas.length > 0}
@@ -1088,8 +1079,7 @@
     font-size: 1.45rem;
   }
 
-  .points-tag,
-  .category-tag {
+  .points-tag {
     padding: 6px 14px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.14);
@@ -1209,7 +1199,6 @@
     font-size: 1.08rem;
   }
 
-  .meta-cat,
   .meta-pts {
     font-size: 0.95rem;
     color: #d1d5db;

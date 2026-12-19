@@ -4,6 +4,7 @@ import {
   WordPackFileSchema,
   type ActivityMode,
   type Difficulty,
+  type ModeDifficultyMap,
   type WordCard,
   type WordPackFile,
   type WordPackMetadata,
@@ -13,12 +14,24 @@ import type { IWordProviderStrategy } from '../strategies.js';
 interface IndexedWordEntry {
   id: string;
   word: string;
-  difficulty: Difficulty;
+  difficulty?: Difficulty;
+  difficultyByMode?: ModeDifficultyMap;
   category: string;
   modes?: ActivityMode[];
   forbiddenWords?: string[];
   openRound?: boolean;
   specialChallenge?: boolean;
+}
+
+function getDifficultyForMode(entry: IndexedWordEntry, mode: ActivityMode): Difficulty {
+  return (
+    entry.difficultyByMode?.[mode] ??
+    entry.difficulty ??
+    entry.difficultyByMode?.draw ??
+    entry.difficultyByMode?.explain ??
+    entry.difficultyByMode?.mime ??
+    4
+  );
 }
 
 export class JsonWordPackProvider implements IWordProviderStrategy {
@@ -36,6 +49,7 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       id: `${pack.id}:${idx}`,
       word: entry.word,
       difficulty: entry.difficulty,
+      difficultyByMode: entry.difficultyByMode,
       category: entry.category,
       modes: entry.modes,
       forbiddenWords: entry.forbiddenWords,
@@ -60,10 +74,13 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       pool = this.entries.filter(
         (e) => e.specialChallenge && modeMatches(e) && !usedIds.has(e.id),
       );
-      // 2. Fallback to hardest difficulty-5 unused cards
+      // 2. Fallback to hardest difficulty-5 unused cards for this mode
       if (pool.length === 0) {
         pool = this.entries.filter(
-          (e) => e.difficulty === 5 && modeMatches(e) && !usedIds.has(e.id),
+          (e) =>
+            getDifficultyForMode(e, mode) === 5 &&
+            modeMatches(e) &&
+            !usedIds.has(e.id),
         );
       }
       // 3. Exhausted -> allow reusing S-labeled challenges
@@ -72,10 +89,13 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       }
     }
 
-    // Standard selection: 1. Exact difficulty + mode + unused
+    // Standard selection: 1. Exact difficulty for this mode + mode + unused
     if (pool.length === 0) {
       pool = this.entries.filter(
-        (e) => e.difficulty === difficulty && modeMatches(e) && !usedIds.has(e.id),
+        (e) =>
+          getDifficultyForMode(e, mode) === difficulty &&
+          modeMatches(e) &&
+          !usedIds.has(e.id),
       );
     }
 
@@ -89,9 +109,11 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
       pool = this.entries.filter((e) => !usedIds.has(e.id));
     }
 
-    // 4. Exhausted pack -> allow reuse with matching difficulty/mode
+    // 4. Exhausted pack -> allow reuse with matching difficulty for this mode
     if (pool.length === 0) {
-      pool = this.entries.filter((e) => e.difficulty === difficulty && modeMatches(e));
+      pool = this.entries.filter(
+        (e) => getDifficultyForMode(e, mode) === difficulty && modeMatches(e),
+      );
     }
     if (pool.length === 0) {
       pool = this.entries;
@@ -104,7 +126,7 @@ export class JsonWordPackProvider implements IWordProviderStrategy {
     return {
       id: picked.id,
       word: picked.word,
-      difficulty: picked.difficulty,
+      difficulty: getDifficultyForMode(picked, mode),
       category: picked.category,
       packId: this.meta.id,
       forbiddenWords: picked.forbiddenWords,

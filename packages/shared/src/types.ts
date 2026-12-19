@@ -35,6 +35,8 @@ export type RuleCategory = 'canvas' | 'constraint' | 'scoring' | 'phase';
 
 export type Difficulty = 3 | 4 | 5;
 
+export type ModeDifficultyMap = Partial<Record<ActivityMode, Difficulty>>;
+
 export interface BoardTile {
   index: number;
   type: TileType;
@@ -187,7 +189,6 @@ export interface PublicTurnState {
   timerStartedAt: number | null;
   timerEndAt: number | null;
   pausedRemainingMs: number | null;
-  cardCategory: string | null;
   cardDifficulty: Difficulty | null;
   lastOutcome: TurnOutcome | null;
 }

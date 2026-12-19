@@ -64,10 +64,16 @@ Drop any `.json` file matching the schema into `data/packs/` locally or `~/activ
   "nameHu": "Belsős Poénok",
   "descriptionHu": "Saját feladványok a csapatnak",
   "entries": [
-    { "word": "pénteki túlélő üzemmód", "difficulty": 4, "category": "Belsős" }
+    {
+      "word": "pénteki túlélő üzemmód",
+      "difficultyByMode": { "draw": 3, "explain": 4, "mime": 5 },
+      "category": "Belsős"
+    }
   ]
 }
 ```
+
+Legacy entries with a single `"difficulty": 4` are still supported (and can be combined with `"difficultyByMode"` to override specific modes).
 
 ### Adding a Modern TV Board Look
 Create a Svelte 5 component implementing `BoardRendererProps` in `packages/client/src/lib/board-themes/` and register it in `BOARD_THEMES` (`registry.ts`) — the Host Drawer's theme switcher picks it up automatically.

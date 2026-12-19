@@ -731,7 +731,6 @@ export class GameEngine {
     });
     this.currentCard = card;
     this.usedWordIds.add(card.id);
-    this.turn.cardCategory = card.category;
     this.turn.cardDifficulty = card.difficulty;
     if (card.isOpenRound && !this.turn.isBarrierChallenge) {
       this.turn.isOpenRound = true;
@@ -769,7 +768,6 @@ export class GameEngine {
     });
     this.currentCard = card;
     this.usedWordIds.add(card.id);
-    this.turn.cardCategory = card.category;
     this.turn.cardDifficulty = card.difficulty;
 
     this.setToast('Új kártya húzva!', 'info');
@@ -1157,7 +1155,6 @@ export class GameEngine {
       timerStartedAt: null,
       timerEndAt: null,
       pausedRemainingMs: null,
-      cardCategory: null,
       cardDifficulty: null,
       lastOutcome: null,
     };
