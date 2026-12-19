@@ -37,11 +37,14 @@ npm run typecheck
 Push to `main` triggers [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
 1. Runs `npm ci`, `npm test`, and `npm run build`.
 2. Cross-builds a single `linux/arm64` Docker image (`ghcr.io/<OWNER>/activity:latest`).
-3. Copies `docker-compose.yml` to `~/activity/` on your Pi and runs `docker compose pull && docker compose up -d`.
+3. Ensures the shared Docker network `proxy` exists, copies `docker-compose.yml` to `~/activity/` on your Pi, then runs `docker compose pull && docker compose up -d`.
+4. The Activity container joins `proxy` so the Caddy container in the Spender stack can reach it at `activity:8080`. Add `activity.csirmaz.com` to DNS pointing to your Pi.
 
 Required GitHub repository secrets/variables (same convention as your Pi deploys):
 - **Secrets:** `HOST`, `PORT`, `USER`, `SSH_KEY`
-- **Variables:** `OWNER`, optional `ACTIVITY_PORT` (default `8080`), optional `PUBLIC_URL` (set only if routing behind Caddy/Cloudflare, e.g. `https://activity.yourdomain.com`)
+- **Variables:** `OWNER`, optional `PUBLIC_URL` (defaults to `https://activity.csirmaz.com`)
+
+The Spender deployment must also connect Caddy to the external Docker network `proxy` and add a Caddy route for `activity.csirmaz.com`.
 
 ---
 

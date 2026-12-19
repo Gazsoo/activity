@@ -3,14 +3,19 @@ services:
     image: ${ACTIVITY_IMAGE:-ghcr.io/owner/activity:latest}
     container_name: activity
     restart: unless-stopped
-    ports:
-      - "${ACTIVITY_PORT:-8080}:8080"
+    expose:
+      - "8080"
     environment:
       - NODE_ENV=production
       - PORT=8080
-      # Optional: set if exposed behind Caddy / Cloudflare Tunnel (e.g. https://activity.example.com)
-      # Leave empty on LAN — the TV browser automatically builds QR URLs from its own origin!
-      - PUBLIC_URL=${PUBLIC_URL:-}
+      # Override when hosted on a different URL; Caddy deployment defaults to this hostname.
+      - PUBLIC_URL=${PUBLIC_URL:-https://activity.csirmaz.com}
     volumes:
       # Drop custom Hungarian *.json word packs into ~/activity/custom-packs on your Pi
       - ./custom-packs:/app/data/custom-packs:ro
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
